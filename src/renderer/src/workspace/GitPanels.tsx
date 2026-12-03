@@ -286,7 +286,7 @@ export function GitBar(props: {
 }
 
 /**
- * Commit tools of the Changes view's side panel (uncommitted changes): the commit message and Commit, the name /
+ * Commit tools at the top of the Changes view (uncommitted changes; 1.0.3: no side panel any more): the commit message and Commit, the name /
  * e-mail form when Git does not know the user yet, and Undo last commit while it is not pushed.
  * The changed items themselves are listed in the middle area (ChangesView).
  */
@@ -337,7 +337,7 @@ export function CommitTools(props: { state: GitState; blockedReason: string | nu
 
   return (
     <div className="commit-tools">
-      {state.changes.length === 0 && <p className="muted">{T.changesPanel.none}</p>}
+      {/* "No uncommitted changes" is said once, by the Changes view around this box (the 1.0.3 test build found it twice) */}
         {needsIdentity ? (
           <form
             className="changes__identity"
