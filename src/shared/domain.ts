@@ -234,3 +234,43 @@ export const documentOfPath = (path: string): string => {
   const at = path.indexOf('/')
   return at < 0 ? '' : path.slice(0, at)
 }
+
+/**
+ * A copy kept after a save did not finish (CR102-16, 1.0.3): the atomic write's temporary file `<file>.<8 hex>.tmp`,
+ * left because the final rename failed — the only copy of that edit until the user restores or discards it.
+ */
+export interface KeptCopy {
+  /** The copy, relative to the requirements folder, forward slashes. */
+  path: string
+  /** The file it was meant to replace, relative to the requirements folder. */
+  target: string
+  /** 'item': an item file (Restore is offered when it can be read); 'other': schema.yaml (Show and Discard only). */
+  kind: 'item' | 'other'
+  id?: string
+  title?: string
+  /** When the copy was written (ISO 8601). */
+  date: string
+  /** It reads as an item: Restore is offered. */
+  restorable: boolean
+  /** The target holds exactly the same text: nothing is lost by discarding the copy. */
+  sameAsSaved: boolean
+  /** The target was changed after the copy was written (Restore asks again). */
+  changedSince: boolean
+}
+
+/**
+ * A kept copy's name: `<item>.md.<8 hex>.tmp` in requirements/ or a document folder, or the schema's in its folder. No
+ * `:` (a Windows drive or stream), no `\\`.
+ */
+export const KEPT_COPY_PATTERN = /^(?:([^/\\:]+)\/)?([^/\\:]+)\.[0-9a-f]{8}\.tmp$/
+
+/** Windows device names (CON, NUL, COM1, COM¹, CONIN$…): never a file name part (SEC-103-02, SEC-103-12). */
+const DEVICE = /^(con|prn|aux|nul|conin\$|conout\$|com[0-9¹²³]|lpt[0-9¹²³])(\.|$)/i
+
+/** The name check every kept-copy path passes, in the window call and in the core (1.0.3). */
+export function isKeptCopyPath(rel: string): boolean {
+  // SEC-103-12: no control characters anywhere
+  // eslint-disable-next-line no-control-regex -- the point is to refuse them
+  if (!KEPT_COPY_PATTERN.test(rel) || /[\u0000-\u001f\u007f]/.test(rel)) return false
+  return rel.split('/').every((part) => part !== '' && part !== '.' && part !== '..' && !DEVICE.test(part))
+}

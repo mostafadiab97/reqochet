@@ -60,9 +60,11 @@ export function registerIpc(services: Services, paths: Paths): void {
       return app.getPath('documents')
     }
   }
-  const saveExport = async (e: IpcMainInvokeEvent, name: string, format: ExportFormat, build: () => Promise<{ content: string | Uint8Array; count: number }>): Promise<ExportResult> => {
+  const saveExport = async (e: IpcMainInvokeEvent, name: string, format: ExportFormat, build: () => Promise<{ content: string | Uint8Array | string[]; count: number }>): Promise<ExportResult> => {
     try {
+      const built = performance.now()
       const { content, count } = await build()
+      const buildMs = Math.round(performance.now() - built)
       const win = BrowserWindow.fromWebContents(e.sender)
       const ext = format === 'markdown' ? 'md' : format
       const filter = { markdown: { name: 'Markdown', extensions: ['md'] }, csv: { name: 'CSV (Excel)', extensions: ['csv'] }, xlsx: { name: 'Excel workbook', extensions: ['xlsx'] }, reqif: { name: 'ReqIF', extensions: ['reqif'] }, docx: { name: 'Word', extensions: ['docx'] }, pdf: { name: 'PDF', extensions: ['pdf'] }, html: { name: 'HTML', extensions: ['html'] } }[format]
@@ -70,7 +72,12 @@ export function registerIpc(services: Services, paths: Paths): void {
       const r = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
       if (r.canceled || !r.filePath) return { ok: false, canceled: true }
       // PDF (0.25.0): the core made print HTML; a hidden window prints it
-      await writeFileAtomic(r.filePath, format === 'pdf' && typeof content === 'string' ? await htmlToPdf(content) : content)
+      const chosen = performance.now()
+      const bytes = format === 'pdf' ? await htmlToPdf(typeof content === 'string' ? [content] : (content as string[]), (line) => log.info(line)) : (content as string | Uint8Array)
+      const converted = performance.now()
+      await writeFileAtomic(r.filePath, bytes)
+      // 1.0.3: where the time goes (the owner's PDF export took ~65 s after choosing the file)
+      log.info(`Export ${format}: built in ${buildMs} ms; after choosing the file: converted in ${Math.round(converted - chosen)} ms, written in ${Math.round(performance.now() - converted)} ms`)
       await writeFileAtomic(exportSettings, JSON.stringify({ folder: dirname(r.filePath) }), { mkdir: true }).catch(() => {})
       log.info(`Exported ${count} entries to ${r.filePath}`)
       return { ok: true, path: r.filePath, count }
@@ -299,6 +306,13 @@ export function registerIpc(services: Services, paths: Paths): void {
     revertChange: (_e, id, part) => ws.revertChange(v.id(id), v.revertPart(part)),
     fixFileName: (_e, id) => ws.fixFileName(v.id(id)),
     renewCopyId: (_e, id) => ws.renewCopyId(v.id(id)),
+    keptCopies: (_e, recent) => ws.keptCopies(recent === true),
+    restoreKeptCopy: (_e, path) => ws.restoreKeptCopy(v.keptCopyPath(path)),
+    discardKeptCopy: (_e, path) => ws.discardKeptCopy(v.keptCopyPath(path)),
+    showKeptCopy: async (_e, path) => {
+      const file = await ws.keptCopyFile(v.keptCopyPath(path))
+      if (file) shell.showItemInFolder(file)
+    },
     listViews: () => ws.listViews(),
     saveView: (_e, view, place) => ws.saveView(v.savedView(view), v.oneOf(place, ['personal', 'shared'] as const, 'place')),
     deleteView: (_e, name, place) => ws.deleteView(v.str(name, 'view name', 80), v.oneOf(place, ['personal', 'shared'] as const, 'place')),

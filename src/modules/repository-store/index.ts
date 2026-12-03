@@ -8,6 +8,7 @@
 //            .gitattributes          keeps LF line endings so diffs are identical on every PC
 //            <document>/<ID>.md      one file per item; every folder is a document; loose <ID>.md = document ''
 import type { Item, ItemIssue } from '../items'
+import type { KeptCopy } from '../../shared/domain'
 import type { CoverageRule, FieldDef, ItemTypeDef, LinkTypeDef, Schema, SchemaProblem } from '../schema'
 import { createFileRepositoryStore } from './fileStore'
 
@@ -92,6 +93,24 @@ export interface RequirementsRepo {
   /** `flush`: write it through to the disk before it replaces the old file (the editor's save; bulk writes leave it out). */
   writeItem(item: Item, options?: { expectedRevision?: string | null; path?: string; flush?: boolean }): Promise<string>
   deleteItem(id: string, options?: { expectedRevision?: string }): Promise<void>
+  /**
+   * Flushes every file `writeItem` wrote without `flush` since the last call (1.0.3: the workspace calls it once at the
+   * end of each queued action, so a bulk write is on the disk when the action ends). Returns the files that could not
+   * be flushed — their content is written, but the disk did not confirm it.
+   */
+  flushWrites?(): Promise<FlushReport>
+  /**
+   * Copies kept after a save did not finish (CR102-16, 1.0.3), newest first. `minAgeMs` (default 60 s) leaves out
+   * younger ones: a save in progress (another window) looks the same for a moment.
+   */
+  keptCopies?(opts?: { minAgeMs?: number }): Promise<KeptCopy[]>
+  /** Deletes one kept copy; refuses any path that is not a kept copy's name inside the requirements folder. */
+  removeKeptCopy?(path: string): Promise<void>
+}
+
+export interface FlushReport {
+  flushed: number
+  failed: { path: string; message: string }[]
 }
 
 export interface OpenOptions {

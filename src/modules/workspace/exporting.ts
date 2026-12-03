@@ -3,7 +3,7 @@ import { lstat, readdir, readFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { T } from '../../shared/text'
 import type { ExportFormat, ExportItemsRequest } from '../../shared/api'
-import { compareToCsv, compareToMarkdown, compareToSheet, itemsToCsv, itemsToDocx, itemsToHtml, itemsToMarkdown, itemsToSheet, writeReqif, writeXlsx, type DocumentData, type ExportColumn, type ExportItem, type TraceRow } from '../import-export'
+import { compareToCsv, compareToMarkdown, compareToSheet, itemsToCsv, itemsToDocx, itemsToHtml, itemsToPrintParts, itemsToMarkdown, itemsToSheet, writeReqif, writeXlsx, type DocumentData, type ExportColumn, type ExportItem, type TraceRow } from '../import-export'
 import { queryAll, withRequired, type WorkspaceContext } from './context'
 import { readChecked, type createCompare } from './compare'
 import { depthOf, type StructureOps } from './structure'
@@ -54,7 +54,7 @@ export function createExportOps(ctx: WorkspaceContext, structure: StructureOps, 
   }
 
   return {
-    async exportItems(request: ExportItemsRequest): Promise<{ content: string | Uint8Array; count: number }> {
+    async exportItems(request: ExportItemsRequest): Promise<{ content: string | Uint8Array | string[]; count: number }> {
       const s = ctx.need()
       const numbers = ctx.numbers(s)
       let rows: ExportItem[]
@@ -88,8 +88,9 @@ export function createExportOps(ctx: WorkspaceContext, structure: StructureOps, 
       if (request.format === 'docx' || request.format === 'html' || request.format === 'pdf') {
         const data = await documentData(s, rows, columns, request)
         if (request.format === 'docx') return { content: await itemsToDocx(data, await readTemplate(s, request.template)), count: rows.length }
-        // PDF: the main process prints this HTML (print layout: no search box, no menu)
-        return { content: itemsToHtml(data, request.format === 'pdf'), count: rows.length }
+        // PDF: the main process prints these HTML parts and joins them (print layout: no search box; 1.0.3: in parts)
+        if (request.format === 'pdf') return { content: itemsToPrintParts(data), count: rows.length }
+        return { content: itemsToHtml(data), count: rows.length }
       }
       if (request.format === 'reqif') {
         // objects that came from ReqIF keep their identifier, so the other tool recognises them

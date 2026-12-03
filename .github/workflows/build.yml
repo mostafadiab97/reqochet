@@ -74,6 +74,12 @@ jobs:
       - run: npm run check
       - name: Performance tests (10,000 items; 50,000 runs for releases)
         run: npm run test:perf
+      # 1.0.3 measurements (bulk-write flush, SQLite page cache): test builds only — public `next` and `measure-*`
+      - name: Measurements (test builds only)
+        if: github.ref_name == 'next' || startsWith(github.ref_name, 'measure-')
+        env:
+          MEASURE: '1'
+        run: npx vitest run --no-file-parallelism --reporter=verbose tests/measure-flush-1.0.3.test.ts tests/measure-index-1.0.3.test.ts
       - name: End-to-end scenarios (drive the real app)
         run: |
           npm run build

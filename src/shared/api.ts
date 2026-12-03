@@ -1,5 +1,5 @@
 // The ONE contract between the UI (renderer) and the core (main process).
-import type { CoverageRule, FieldDef, FieldValue, Item, ItemDiff, ItemIssue, ItemQuery, ItemTypeDef, LinkTypeDef, QueryResult, Schema, SchemaProblem, SortKey } from './domain'
+import type { CoverageRule, FieldDef, FieldValue, Item, ItemDiff, ItemIssue, ItemQuery, ItemTypeDef, KeptCopy, LinkTypeDef, QueryResult, Schema, SchemaProblem, SortKey } from './domain'
 export type * from './domain'
 
 // The UI can do exactly what is listed here and nothing else. Adding a capability = a method in ReqochetApi,
@@ -649,6 +649,8 @@ export interface ReqochetApi {
   resumeUpdates(): Promise<void>
   /** Subscribes to update status changes; returns an unsubscribe function. */
   onUpdateStatus(listener: (status: UpdateStatus) => void): () => void
+  /** Subscribes to messages from the core that no single call returns (1.0.3: saved files not confirmed on the disk). */
+  onWorkspaceNotice(listener: (message: string) => void): () => void
 
   // workspace
   /** Shows the Windows folder picker; null if cancelled. */
@@ -723,6 +725,14 @@ export interface ReqochetApi {
   fixFileName(id: string): Promise<{ ok: true } | { ok: false; message: string }>
   /** Two files hold one ID (usually a copied file): the copy gets a new ID and file name. */
   renewCopyId(id: string): Promise<{ ok: true; newId?: string } | { ok: false; message: string }>
+  /** Copies kept after a save did not finish (CR102-16, 1.0.3), newest first; `recent` = also those younger than 60 s. */
+  keptCopies(recent?: boolean): Promise<KeptCopy[]>
+  /** Writes a kept item copy through the normal conflict-checked save, then deletes the copy. */
+  restoreKeptCopy(path: string): Promise<{ ok: true; info: RepoInfo; id: string } | { ok: false; message: string }>
+  /** Deletes a kept copy (the window asks again first). */
+  discardKeptCopy(path: string): Promise<{ ok: true; info: RepoInfo } | { ok: false; message: string }>
+  /** Shows a kept copy in Windows Explorer. */
+  showKeptCopy(path: string): Promise<void>
   /** 0.28.0: saved views — personal on this PC, shared in requirements/.reqochet/views.yaml (travels with Git). */
   listViews(): Promise<SavedViews>
   saveView(view: SavedView, place: ViewPlace): Promise<{ ok: true } | { ok: false; message: string }>
@@ -838,7 +848,7 @@ export interface ReqochetApi {
 }
 
 /** Calls that go through `ipcRenderer.invoke` (all except the event subscription and the fire-and-forget log). */
-export type InvokeMethod = Exclude<keyof ReqochetApi, 'onUpdateStatus' | 'reportUiError' | 'pathOfDroppedFile'>
+export type InvokeMethod = Exclude<keyof ReqochetApi, 'onUpdateStatus' | 'onWorkspaceNotice' | 'reportUiError' | 'pathOfDroppedFile'>
 
 export interface ReleaseSelfTestStep {
   name: string
@@ -880,6 +890,7 @@ export const Channels = {
   checkForUpdates: 'update:check',
   installUpdate: 'update:install',
   updateStatusChanged: 'update:statusChanged',
+  workspaceNotice: 'ws:notice',
   pickFolder: 'ws:pickFolder',
   checkFolder: 'ws:checkFolder',
   initializeRepository: 'ws:initialize',
@@ -918,6 +929,10 @@ export const Channels = {
   revertChange: 'ws:revertChange',
   fixFileName: 'ws:fixFileName',
   renewCopyId: 'ws:renewCopyId',
+  keptCopies: 'ws:keptCopies',
+  restoreKeptCopy: 'ws:restoreKeptCopy',
+  discardKeptCopy: 'ws:discardKeptCopy',
+  showKeptCopy: 'ws:showKeptCopy',
   duplicateItem: 'ws:duplicateItem',
   listViews: 'views:list',
   saveView: 'views:save',
@@ -961,4 +976,4 @@ export const Channels = {
   exportItems: 'export:items',
   exportCompare: 'export:compare',
   showInFolder: 'app:showInFolder'
-} as const satisfies Record<Exclude<keyof ReqochetApi, 'onUpdateStatus' | 'pathOfDroppedFile'> | 'updateStatusChanged', string>
+} as const satisfies Record<Exclude<keyof ReqochetApi, 'onUpdateStatus' | 'onWorkspaceNotice' | 'pathOfDroppedFile'> | 'updateStatusChanged' | 'workspaceNotice', string>

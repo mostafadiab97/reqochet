@@ -230,7 +230,9 @@ export const de: Texts = {
       firstIndex: 'Erste Indizierung (einmal pro PC und Repository)',
       reopen: 'Erneutes Öffnen (nichts geändert)',
       query: (name: string) => `Abfrage: ${name}`,
-      matches: (count: number) => `(${n(count)} Treffer)`
+      matches: (count: number) => `(${n(count)} Treffer)`,
+      copyResults: 'Ergebnisse kopieren',
+      reportTitle: (app: string, count: number) => `${app} — Datentest mit ${n(count)} Elementen`
     },
     releaseTest: {
       steps: (count: number) => `Die ${count} Schritte anzeigen`,
@@ -854,6 +856,10 @@ export const de: Texts = {
     message: 'Commit-Nachricht',
     messageFirst: 'Schreiben Sie zuerst eine Nachricht: was sich geändert hat und warum.',
     messagePlaceholder: 'Was sich geändert hat und warum, z. B. „Temperaturgenauigkeit nach Kundenprüfung verschärft“',
+    summaryPlaceholder: 'Was sich geändert hat, in einer Zeile',
+    addDetails: 'Details hinzufügen',
+    details: 'Details (optional)',
+    detailsPlaceholder: 'Warum, und was ein Prüfer wissen sollte',
     as: (name: string, email: string) => `Als ${name} <${email}>`,
     committing: 'Wird committet…',
     commit: (count: number) => `${pl(count, 'Datei', 'Dateien')} committen`,
@@ -1057,7 +1063,8 @@ export const de: Texts = {
       parent: 'Übergeordnete Elemente, die nicht existieren',
       file: 'Dateien, die nicht gelesen werden können',
       'file-name': 'Dateiname passt nicht zur ID',
-      other: 'Weitere Probleme'
+      other: 'Weitere Probleme',
+      kept: 'Aufbewahrte Kopien (Speichern nicht abgeschlossen)'
     },
     fixAll: (count: number) => `Alle ${count} beheben`,
     severityError: 'Fehler',
@@ -1361,6 +1368,7 @@ export const de: Texts = {
   },
 
   coreMsg: {
+    notKeptCopy: (path: string) => `${path} ist keine aufbewahrte Kopie.`,
     parentMissing: (parent: string) => `Das übergeordnete Element ${parent} existiert nicht.`,
     fileNameWrong: (path: string, id: string) => `Die Datei ${path} enthält ${id}; sie sollte ${id}.md heißen.`,
     fileUnreadable: 'Diese Datei konnte nicht gelesen werden.',
@@ -1463,6 +1471,30 @@ export const de: Texts = {
     oldUnreadable: (hash: string) => `Die Version in ${hash} konnte nicht gelesen werden.`
   },
 
+  kept: {
+    title: 'Ein Speichern wurde nicht abgeschlossen',
+    intro: 'reqochet hat das Eingegebene in einer eigenen Datei aufbewahrt. Stellen Sie es wieder her, sehen Sie sich die Datei an oder verwerfen Sie sie.',
+    item: (id: string, title: string, date: string) => `Ihre Änderung an ${id} „${title}“ wurde aufbewahrt (${date}).`,
+    other: (file: string, date: string) => `Eine Änderung an ${file} wurde aufbewahrt (${date}).`,
+    unreadable: (file: string, date: string) => `Eine aufbewahrte Kopie (${file}, ${date}) kann nicht als Element gelesen werden: anzeigen oder verwerfen.`,
+    same: 'Sie ist gleich der gespeicherten Datei: Beim Verwerfen geht nichts verloren.',
+    changed: 'Die Datei wurde geändert, nachdem diese Kopie aufbewahrt wurde.',
+    restore: 'Wiederherstellen',
+    show: 'Datei zeigen',
+    discard: 'Verwerfen',
+    later: 'Später',
+    askRestore: (id: string) => `${id} wurde geändert, nachdem diese Kopie aufbewahrt wurde. Die Kopie trotzdem wiederherstellen? Die spätere Änderung wird ersetzt.`,
+    yesRestore: 'Trotzdem wiederherstellen',
+    askDiscard: 'Diese Kopie verwerfen? Die Änderung darin geht verloren.',
+    yesDiscard: 'Ja, verwerfen',
+    restored: (id: string) => `${id} wiederhergestellt.`,
+    gone: 'Diese Kopie ist nicht mehr da.',
+    notRestorable: 'Diese Kopie kann nicht als Element gelesen werden. Zeigen oder verwerfen Sie sie.',
+    problem: 'Ein Speichern wurde nicht abgeschlossen; diese Kopie wurde aufbewahrt.',
+    open: 'Bearbeiten…',
+    openTooltip: 'Die aufbewahrte Kopie wiederherstellen, zeigen oder verwerfen',
+    openFor: (subject: string) => `Die aufbewahrte Kopie von ${subject} bearbeiten`
+  },
   wsMsg: {
     changedMeanwhile: 'Die Datei hat sich geändert, während reqochet damit arbeitete; es wurde nichts geändert. Versuchen Sie es erneut.',
     folderRenameDirty: 'Der Projektordner hat Änderungen, die noch nicht committet sind (requirements/.reqman). Committen oder verwerfen Sie sie zuerst und aktualisieren Sie dann das Projekt — der Umbenennungs-Commit enthält nur die Umbenennung.',
@@ -1494,6 +1526,7 @@ export const de: Texts = {
     movingStopped: (id: string) => `${id} konnte nicht gelesen werden; das Verschieben wurde angehalten.`,
     moveLoop: (parent: string, id: string) => `${parent} ist ${id} selbst oder eines seiner untergeordneten Elemente.`,
     notFound: (id: string) => `${id} nicht gefunden.`,
+    flushFailed: (n: number, file: string, reason: string) => `${n} gespeicherte Datei(en) konnten auf dem Datenträger nicht bestätigt werden (zuerst: ${file} — ${reason}). Die Änderungen sind geschrieben; prüfen Sie den Datenträger, dann erneut speichern oder committen.`,
     exportBusy: 'Die Datei ist in einem anderen Programm geöffnet (z. B. Excel). Schließen Sie sie dort und exportieren Sie erneut.',
     exportTitle: 'Exportieren',
     chooseRepo: 'Den Ordner des Git-Repositorys auswählen',

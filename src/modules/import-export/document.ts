@@ -107,12 +107,8 @@ function mdToHtml(md: string): string {
     .join('')
 }
 
-/**
- * One self-contained HTML document; requirement IDs in the attribute and trace tables jump to the item. With `print`
- * (the source of the PDF) there is no search box and no script, and the title and contents get pages of their own, like
- * the Word document; the PDF keeps the links.
- */
-export function itemsToHtml(d: DocumentData, print = false): string {
+/** The document's pieces, made once for both the single HTML page and the PDF's print parts. */
+function documentPieces(d: DocumentData, print: boolean) {
   const t = T.docExport
   const ids = new Set(d.items.map((e) => e.item.id))
   const linkIds = (text: string): string => esc(text).replace(/\b([A-Z][A-Z0-9]*-[0-9A-Z]{4,})\b/g, (m) => (ids.has(m) ? `<a href="#${m}">${m}</a>` : m))
@@ -121,25 +117,16 @@ export function itemsToHtml(d: DocumentData, print = false): string {
     .filter((e) => e.depth < levels)
     .map((e) => `<li class="toc${e.depth}"><a href="#${esc(e.item.id)}">${esc(headingText(d, e))}</a></li>`)
     .join('')
-  const body = d.items
-    .map((e) => {
-      const h = Math.min(6, e.depth + 2)
-      const rows = isRequirement(d, e.item.type) ? facts(d, e) : []
-      const table = rows.length > 0 ? `<table class="attrs">${rows.map(([k, v]) => `<tr><th scope="row">${esc(k)}</th><td>${linkIds(v)}</td></tr>`).join('')}</table>` : ''
-      const text = d.columns.includes('text') && e.item.text.trim() ? `<div class="text" dir="auto">${mdToHtml(e.item.text)}</div>` : ''
-      return `<section class="item" id="${esc(e.item.id)}"><h${h} dir="auto">${esc(headingText(d, e))}</h${h}>${text}${table}</section>`
-    })
-    .join('\n')
-  const trace =
-    d.trace.length > 0
-      ? `<h2 class="break">${esc(t.trace)}</h2><table class="trace"><thead><tr><th scope="col">${esc(t.item)}</th><th scope="col">${esc(t.link)}</th><th scope="col">${esc(t.target)}</th><th scope="col">${esc(t.suspect)}</th></tr></thead><tbody>${d.trace
-          .map((r) => `<tr><td>${linkIds(r.source)} ${esc(r.sourceTitle)}</td><td>${esc(r.type)}</td><td>${linkIds(r.target)} ${esc(r.targetTitle)}</td><td>${r.suspect ? esc(t.yes) : ''}</td></tr>`)
-          .join('')}</tbody></table>`
-      : ''
-  const search = print
-    ? ''
-    : `<input id="q" type="search" placeholder="${esc(t.search)}" aria-label="${esc(t.search)}"><p id="n" class="meta" aria-live="polite"></p><script>var F=${JSON.stringify(t.found('{n}')).replace(/</g, '\\u003c')},N=${JSON.stringify(t.nothingFound).replace(/</g, '\\u003c')};document.getElementById('q').addEventListener('input',function(){var q=this.value.toLowerCase(),c=0;document.querySelectorAll('section.item').forEach(function(s){var on=!q||s.textContent.toLowerCase().indexOf(q)>=0;s.style.display=on?'':'none';if(on)c++});document.getElementById('n').textContent=q?(c?F.replace('{n}',c):N):''})</script>`
-  return `<!doctype html>
+  const sections = d.items.map((e) => {
+    const h = Math.min(6, e.depth + 2)
+    const rows = isRequirement(d, e.item.type) ? facts(d, e) : []
+    const table = rows.length > 0 ? `<table class="attrs">${rows.map(([k, v]) => `<tr><th scope="row">${esc(k)}</th><td>${linkIds(v)}</td></tr>`).join('')}</table>` : ''
+    const text = d.columns.includes('text') && e.item.text.trim() ? `<div class="text" dir="auto">${mdToHtml(e.item.text)}</div>` : ''
+    return `<section class="item" id="${esc(e.item.id)}"><h${h} dir="auto">${esc(headingText(d, e))}</h${h}>${text}${table}</section>`
+  })
+  const traceHead = `<thead><tr><th scope="col">${esc(t.item)}</th><th scope="col">${esc(t.link)}</th><th scope="col">${esc(t.target)}</th><th scope="col">${esc(t.suspect)}</th></tr></thead>`
+  const traceRows = d.trace.map((r) => `<tr><td>${linkIds(r.source)} ${esc(r.sourceTitle)}</td><td>${esc(r.type)}</td><td>${linkIds(r.target)} ${esc(r.targetTitle)}</td><td>${r.suspect ? esc(t.yes) : ''}</td></tr>`)
+  const head = `<!doctype html>
 <html lang="${esc(langOf())}" dir="${langOf() === 'ar' ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(d.name)}</title>
 <style>
 body{font-family:"Segoe UI",system-ui,sans-serif;color:#1b1f27;max-width:900px;margin:0 auto;padding:24px;line-height:1.45}
@@ -153,22 +140,77 @@ h2{font-size:22px;margin-top:28px}h3{font-size:18px}h4,h5,h6{font-size:16px}
 table{border-collapse:collapse;width:100%;margin:8px 0 16px;font-size:13px}th,td{border:1px solid #d5dae2;padding:4px 8px;text-align:start;vertical-align:top}
 .md th{background:#f2f4f7;font-weight:600}.attrs th{width:28%;background:#f2f4f7;font-weight:600}.trace thead th{background:#f2f4f7}
 @media print{.break{break-before:page}a{color:inherit}.title{border:0;padding-top:30vh}.title h1{font-size:34px}nav{break-before:page;break-after:page}}
+.anchors{position:absolute;inset-inline-start:0;inset-block-start:0;font-size:1px;line-height:1px;color:transparent;overflow:hidden;inline-size:1px;block-size:1px}
 </style></head><body>
-<header class="title"><h1>${esc(d.name)}</h1><div class="meta"><span>${esc(t.baseline)}: ${esc(d.baseline || t.workingCopy)}</span><span>${esc(t.commit)}: ${esc(d.commit || '—')}</span><span>${esc(t.date)}: ${esc(d.date)}</span>${d.author ? `<span>${esc(t.author)}: ${esc(d.author)}</span>` : ''}</div></header>
-${search}
-<nav aria-label="${esc(t.contents)}"><h2>${esc(t.contents)}</h2><ul>${toc}</ul>${
+`
+  const title = `<header class="title"><h1>${esc(d.name)}</h1><div class="meta"><span>${esc(t.baseline)}: ${esc(d.baseline || t.workingCopy)}</span><span>${esc(t.commit)}: ${esc(d.commit || '—')}</span><span>${esc(t.date)}: ${esc(d.date)}</span>${d.author ? `<span>${esc(t.author)}: ${esc(d.author)}</span>` : ''}</div></header>`
+  const nav = `<nav aria-label="${esc(t.contents)}"><h2>${esc(t.contents)}</h2><ul>${toc}</ul>${
     d.revisions.length > 0
       ? `<h2>${esc(t.revisionHistory)}</h2><table class="trace"><thead><tr><th scope="col">${esc(t.baseline)}</th><th scope="col">${esc(t.date)}</th><th scope="col">${esc(t.commit)}</th></tr></thead><tbody>${d.revisions.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(r.date)}</td><td>${esc(r.commit)}</td></tr>`).join('')}</tbody></table>`
       : ''
-  }</nav>
+  }</nav>`
+  const footer = `<footer class="meta"><p>${esc(t.madeWith(d.date))}</p></footer>`
+  const search = print
+    ? ''
+    : `<input id="q" type="search" placeholder="${esc(t.search)}" aria-label="${esc(t.search)}"><p id="n" class="meta" aria-live="polite"></p><script>var F=${JSON.stringify(t.found('{n}')).replace(/</g, '\\u003c')},N=${JSON.stringify(t.nothingFound).replace(/</g, '\\u003c')};document.getElementById('q').addEventListener('input',function(){var q=this.value.toLowerCase(),c=0;document.querySelectorAll('section.item').forEach(function(s){var on=!q||s.textContent.toLowerCase().indexOf(q)>=0;s.style.display=on?'':'none';if(on)c++});document.getElementById('n').textContent=q?(c?F.replace('{n}',c):N):''})</script>`
+  return { t, head, title, nav, sections, traceHead, traceRows, footer, search }
+}
+
+/**
+ * One self-contained HTML document; requirement IDs in the attribute and trace tables jump to the item. With `print`
+ * (the source of the PDF) there is no search box and no script, and the title and contents get pages of their own, like
+ * the Word document; the PDF keeps the links.
+ */
+export function itemsToHtml(d: DocumentData, print = false): string {
+  const p = documentPieces(d, print)
+  const trace = p.traceRows.length > 0 ? `<h2 class="break">${esc(p.t.trace)}</h2><table class="trace">${p.traceHead}<tbody>${p.traceRows.join('')}</tbody></table>` : ''
+  return `${p.head}${p.title}
+${p.search}
+${p.nav}
 <main>
-${body}
+${p.sections.join('\n')}
 ${trace}
 </main>
-<footer class="meta"><p>${esc(t.madeWith(d.date))}</p></footer>
+${p.footer}
 </body></html>
 `
 }
+
+/** Item sections per print part, and trace-table rows per part (1.0.3, measured: 500 was the fastest of 500/1000/2000). */
+export const PRINT_PART_ITEMS = 500
+export const PRINT_PART_ROWS = 1500
+
+/**
+ * The PDF's source in parts (1.0.3): Chromium's print time grows faster than the document (the owner's PC: 58 s of 61 s
+ * printing the sandbox's 10,005 entries in one piece; in parts about a third), so the window prints each part and joins
+ * them. Part 1 is the title and contents, then the items, `PRINT_PART_ITEMS` at a time, then the trace table. Each part
+ * starts on a new page, like the sections of the single page. Links survive the join: Chromium writes a named
+ * destination only for an ID that the same part links to and holds, so every part gets (hidden) a stand-in target for
+ * each ID it links to elsewhere — a link to a missing target is very slow to print — and a link to each of its own items
+ * that another part links to. The window keeps the destination from the part that holds the item.
+ */
+export function itemsToPrintParts(d: DocumentData, perPart = PRINT_PART_ITEMS, rowsPerPart = PRINT_PART_ROWS): string[] {
+  // QA-1 (1.0.3): a size below 1 would never end the loops below
+  perPart = Math.max(1, Math.floor(perPart))
+  rowsPerPart = Math.max(1, Math.floor(rowsPerPart))
+  const p = documentPieces(d, true)
+  const bodies: string[] = [`${p.title}\n${p.nav.replace('<nav ', '<nav style="break-after:auto" ')}`]
+  for (let i = 0; i < p.sections.length; i += perPart) bodies.push(`<main>\n${p.sections.slice(i, i + perPart).join('\n')}\n</main>`)
+  for (let i = 0; i < p.traceRows.length; i += rowsPerPart) {
+    const heading = i === 0 ? `<h2>${esc(p.t.trace)}</h2>` : ''
+    bodies.push(`<main>${heading}<table class="trace">${p.traceHead}<tbody>${p.traceRows.slice(i, i + rowsPerPart).join('')}</tbody></table></main>`)
+  }
+  bodies[bodies.length - 1] += `\n${p.footer}`
+  const own = bodies.map((b) => new Set([...b.matchAll(/<section class="item" id="([^"]+)"/g)].map((m) => m[1] as string)))
+  const links = bodies.map((b) => new Set([...b.matchAll(/href="#([^"]+)"/g)].map((m) => m[1] as string)))
+  return bodies.map((b, k) => {
+    const elsewhere = [...(links[k] as Set<string>)].filter((id) => !(own[k] as Set<string>).has(id))
+    const wanted = [...(own[k] as Set<string>)].filter((id) => !(links[k] as Set<string>).has(id) && links.some((l, j) => j !== k && l.has(id)))
+    const anchors = elsewhere.length + wanted.length > 0 ? `<div class="anchors" aria-hidden="true">${elsewhere.map((id) => `<span id="${id}"></span>`).join('')}${wanted.map((id) => `<a href="#${id}" tabindex="-1">.</a>`).join('')}</div>` : ''
+    return `${p.head}${b}\n${anchors}\n</body></html>\n`
+  })
+}
+
 
 /** The language the words are in (the document follows the window language). */
 function langOf(): string {

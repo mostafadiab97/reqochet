@@ -18,7 +18,8 @@ export function ProblemList({
   guard = (then) => then(),
   gapCount = 0,
   onShowGaps,
-  onOpenCoverage
+  onOpenCoverage,
+  onKeptCopies
 }: {
   problems: Problem[]
   /** Items that break a coverage rule (theme 1b): one group with a count and two ways to look at them. */
@@ -26,6 +27,8 @@ export function ProblemList({
   onShowGaps?: () => void
   onOpenCoverage?: () => void
   onOpen: (id: string) => void
+  /** Opens the kept-copies window (CR102-16). */
+  onKeptCopies?: () => void
   onFixed: () => void
   onClose: () => void
   /** Asks about unsaved edits before a file is renamed. */
@@ -90,7 +93,7 @@ export function ProblemList({
               <ul>
                 {g.problems.map((p) => (
                   <li key={p.key} className={`problems__row problems__row--${p.severity}`}>
-                    <span className="problems__mark" aria-label={p.severity === 'error' ? T.workspace.severityError : T.workspace.severityWarning}>
+                    <span className="problems__mark" role="img" aria-label={p.severity === 'error' ? T.workspace.severityError : T.workspace.severityWarning}>
                       <Icon name={p.severity === 'error' ? 'close' : 'warning'} size={14} />
                     </span>
                     {p.id ? (
@@ -104,6 +107,11 @@ export function ProblemList({
                     {p.fix === 'copy-id' && p.id && (
                       <button type="button" className="btn btn--small" disabled={busy} title={T.workspace.renewCopyIdTooltip(p.id)} aria-label={`${T.workspace.renewCopyId}: ${p.id}`} onClick={() => p.id && guard(() => void renew(p.id as string))}>
                         {T.workspace.renewCopyId}
+                      </button>
+                    )}
+                    {p.fix === 'kept-copy' && onKeptCopies && (
+                      <button type="button" className="btn btn--small" title={T.kept.openTooltip} aria-label={T.kept.openFor(p.subject ?? '')} onClick={onKeptCopies}>
+                        {T.kept.open}
                       </button>
                     )}
                     {p.fix === 'file-name' && p.id && (

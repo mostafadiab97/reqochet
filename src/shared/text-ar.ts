@@ -249,7 +249,9 @@ const raw: Texts = {
       firstIndex: 'الفهرسة الأولى (مرة واحدة لكل جهاز ولكل مستودع)',
       reopen: 'إعادة الفتح (بلا تغييرات)',
       query: (name: string) => `استعلام: ${name}`,
-      matches: (count: number) => `(${pl(count, 'نتيجة واحدة', 'نتيجتان', 'نتائج', 'نتيجة')})`
+      matches: (count: number) => `(${pl(count, 'نتيجة واحدة', 'نتيجتان', 'نتائج', 'نتيجة')})`,
+      copyResults: 'نسخ النتائج',
+      reportTitle: (app: string, count: number) => `\u2066${app}\u2069 — الاختبار الذاتي للبيانات (عدد العناصر: ${n(count)})`
     },
     releaseTest: {
       steps: (count: number) => `عرض الخطوات (${n(count)})`,
@@ -871,6 +873,10 @@ const raw: Texts = {
     message: 'رسالة الإيداع',
     messageFirst: 'اكتب رسالة أولًا: ما الذي تغيّر ولماذا.',
     messagePlaceholder: 'ما الذي تغيّر ولماذا، مثلًا «تشديد دقة الحرارة بعد مراجعة العميل»',
+    summaryPlaceholder: 'ما الذي تغيّر، في سطر واحد',
+    addDetails: 'أضف تفاصيل',
+    details: 'التفاصيل (اختياري)',
+    detailsPlaceholder: 'لماذا، وما ينبغي أن يعرفه المراجع',
     as: (name: string, email: string) => `باسم \u2068${name}\u2069 \u2066<${email}>\u2069`,
     committing: 'جارٍ الإيداع…',
     commit: (count: number) => `إيداع ${files(count)}`,
@@ -1074,8 +1080,9 @@ const raw: Texts = {
       parent: 'أصول غير موجودة',
       file: 'ملفات تتعذّر قراءتها',
       'file-name': 'اسم الملف لا يطابق المعرّف',
-      other: 'مشكلات أخرى'
-    } as Record<'schema' | 'id' | 'links' | 'parent' | 'file' | 'file-name' | 'other', string>,
+      other: 'مشكلات أخرى',
+      kept: 'نسخ احتياطية (لم يكتمل الحفظ)'
+    } as Record<'schema' | 'id' | 'links' | 'parent' | 'file' | 'file-name' | 'kept' | 'other', string>,
     fixAll: (count: number) => `إصلاح الكل (${n(count)})`,
     severityError: 'خطأ',
     severityWarning: 'تحذير',
@@ -1374,6 +1381,7 @@ const raw: Texts = {
   },
 
   coreMsg: {
+    notKeptCopy: (path: string) => `\u2066${path}\u2069 ليس نسخة احتياطية.`,
     parentMissing: (parent: string) => `العنصر الأب \u2066${parent}\u2069 غير موجود.`,
     fileNameWrong: (path: string, id: string) => `الملف \u2066${path}\u2069 يحوي \u2066${id}\u2069؛ يجب أن يكون اسمه \u2066${id}.md\u2069.`,
     fileUnreadable: 'تعذّرت قراءة هذا الملف.',
@@ -1476,6 +1484,31 @@ const raw: Texts = {
     oldUnreadable: (hash: string) => `تعذّرت قراءة النسخة في ${hash}.`
   },
 
+  kept: {
+    title: 'لم يكتمل الحفظ',
+    intro: 'احتفظ reqochet بما كُتب في نسخة احتياطية منفصلة. استرجعها أو اعرض الملف أو أهمِلها.',
+    item: (id: string, title: string, date: string) => `حُفظ تعديلك على \u2066${id}\u2069 «\u2068${title}\u2069» في نسخة احتياطية (\u2066${date}\u2069).`,
+    other: (file: string, date: string) => `حُفظ تغيير على \u2066${file}\u2069 في نسخة احتياطية (\u2066${date}\u2069).`,
+    unreadable: (file: string, date: string) => `لا يمكن قراءة نسخة احتياطية (\u2066${file}\u2069، \u2066${date}\u2069) كعنصر: اعرضها أو أهمِلها.`,
+    same: 'هي مطابقة للملف المحفوظ: لن يضيع شيء إن أهملتها.',
+    changed: 'تغيّر الملف بعد حفظ هذه النسخة.',
+    restore: 'استرجعها',
+    show: 'اعرض الملف',
+    discard: 'أهمِلها',
+    later: 'لاحقًا',
+    askRestore: (id: string) => `تغيّر \u2066${id}\u2069 بعد حفظ هذه النسخة. هل تريد استرجاع النسخة رغم ذلك؟ سيُستبدل التغيير الأحدث.`,
+    yesRestore: 'استرجعها رغم ذلك',
+    askDiscard: 'هل تريد إهمال هذه النسخة؟ سيضيع التعديل الذي فيها.',
+    yesDiscard: 'نعم، أهمِلها',
+    restored: (id: string) => `استُرجع \u2066${id}\u2069.`,
+    gone: 'هذه النسخة لم تعد موجودة.',
+    notRestorable: 'لا يمكن قراءة هذه النسخة كعنصر. اعرضها أو أهمِلها.',
+    problem: 'لم يكتمل الحفظ؛ احتُفظ بهذه النسخة.',
+    open: 'معالجة…',
+    openTooltip: 'استرجع النسخة الاحتياطية أو اعرضها أو أهمِلها',
+    openFor: (subject: string) => `معالجة النسخة الاحتياطية من \u2066${subject}\u2069`
+  },
+
   wsMsg: {
     changedMeanwhile: 'تغيّر الملف أثناء عمل reqochet عليه؛ لم يتغير شيء. حاول مرة أخرى.',
     folderRenameDirty: 'في مجلد المشروع تغييرات لم تُودَع بعد (requirements/.reqman). أودِعها أو تجاهلها أولًا، ثم حدّث المشروع — إيداع إعادة التسمية يحمل إعادة التسمية فقط.',
@@ -1507,6 +1540,7 @@ const raw: Texts = {
     movingStopped: (id: string) => `تعذّرت قراءة ${id}؛ توقف النقل.`,
     moveLoop: (parent: string, id: string) => `${parent} هو ${id} نفسه أو أحد أبنائه.`,
     notFound: (id: string) => `لم يُعثر على ${id}.`,
+    flushFailed: (count: number, file: string, reason: string) => `تعذّر تأكيد حفظ ${files(count)} على القرص (أولها: \u2066${file}\u2069 — \u2066${reason}\u2069). التغييرات مكتوبة؛ افحص القرص، ثم احفظ مرة أخرى أو أنشئ إيداعًا.`,
     exportBusy: 'الملف مفتوح في برنامج آخر (مثل Excel). أغلقه هناك ثم صدّر مرة أخرى.',
     exportTitle: 'تصدير',
     chooseRepo: 'اختر مجلد مستودع Git',

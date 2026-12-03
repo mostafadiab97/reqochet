@@ -361,7 +361,7 @@ await scenario('E2E journey', async (ctx) => {
   check((await gitbar.locator('.gitbar__branch').textContent()).includes('main'), 'Git bar shows the branch')
   check((await gitbar.textContent()).includes('not pushed yet'), '…and that it is not on the remote yet')
   const changesView = win.getByRole('region', { name: 'Changes', exact: true })
-  const changes = win.getByRole('complementary', { name: 'Commit' })
+  const changes = win.getByRole('region', { name: 'Commit', exact: true })
   const openChanges = async () => {
     if (!(await changesView.isVisible())) await gitbar.getByRole('button', { name: /^Changes/ }).click()
     await changesView.getByLabel('Show', { exact: true }).waitFor()
@@ -381,11 +381,15 @@ await scenario('E2E journey', async (ctx) => {
   await shot('10-changes-view-dark')
   await win.emulateMedia({ colorScheme: 'light' })
   await changes.getByLabel('Commit message').fill('First requirements for the thermostat')
+  // 1.0.3: a one-line summary and, when wanted, details — one commit message (summary, blank line, details)
+  await changes.getByRole('button', { name: 'Add details' }).click()
+  await changes.getByLabel('Details (optional)').fill('Agreed in the kick-off meeting.')
   await changes.getByRole('button', { name: /^Commit \d+ files?$/ }).click()
   await gitbar.locator('.gitbar__notice', { hasText: 'Committed' }).waitFor()
   await changesView.getByText('No uncommitted changes').waitFor()
   await closeChanges()
   check(gitIn(repo, 'log', '--format=%an %s').trim() === 'Alice First requirements for the thermostat', 'commit made with the message and author')
+  check(gitIn(repo, 'log', '-1', '--format=%b').trim() === 'Agreed in the kick-off meeting.', 'the details become the body of the commit message')
   check(gitIn(repo, 'status', '--porcelain', '--', 'requirements').trim() === '', 'nothing left uncommitted under requirements/')
   await gitbar.getByRole('button', { name: /^Push/ }).click()
   await gitbar.locator('.gitbar__notice', { hasText: 'Pushed' }).waitFor()
@@ -537,7 +541,7 @@ await scenario('E2E journey', async (ctx) => {
   check((await detail.locator('.diff__row', { hasText: 'Status' }).textContent()).includes('Review'), 'detail: Status Draft → Review')
   check((await detail.locator('.diff__revert').count()) === 0, 'no ↶ arrows outside uncommitted changes (read-only)')
   check((await detail.textContent()).includes('Text, Status'), 'the change says what changed: Text, Status')
-  check((await win.getByRole('complementary', { name: 'Commit' }).count()) === 0 && (await compare.getByRole('button', { name: 'Export CSV' }).count()) === 1, 'D-19c: no side panel; Export at the top')
+  check((await win.getByRole('region', { name: 'Commit', exact: true }).count()) === 0 && (await compare.getByRole('button', { name: 'Export CSV' }).count()) === 1, 'D-19c: no side panel; Export at the top')
   await shot('13-compare')
 
   // whole history: first commit → working folder, with links

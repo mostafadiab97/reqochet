@@ -41,7 +41,7 @@ const add = async (ws: WorkspaceService, title: string, parent?: string): Promis
   if (!r.ok) throw new Error(r.message)
   return it.id
 }
-const text = (c: string | Uint8Array): string => (typeof c === 'string' ? c : Buffer.from(c).toString('utf8'))
+const text = (c: string | Uint8Array | string[]): string => (typeof c === 'string' ? c : Array.isArray(c) ? c.join('') : Buffer.from(c).toString('utf8'))
 
 describe('QA-W21 link extras in merges', () => {
   const schema = { fields: [], itemTypes: [{ id: 'system-requirement', name: 'S' }] } as unknown as Parameters<typeof mergeItems>[3]

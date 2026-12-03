@@ -6,7 +6,20 @@ import { T } from '../../../shared/text'
 
 const SIZES = [1_000, 10_000, 50_000]
 
-const seconds = (ms: number): string => `${(ms / 1000).toFixed(1)} s`
+// QA-3 (1.0.3): a time that is missing shows "—", never "NaN s"
+const seconds = (ms: number): string => (Number.isFinite(ms) ? `${(ms / 1000).toFixed(1)} s` : '—')
+
+/** The whole results table as text, for "Copy results" (the owner, 3 Dec 2026), like the release self-test's report. */
+export function dataTestReport(r: DataSelfTestResult, app: string): string {
+  const tx = T.settings.dataTest
+  return [
+    tx.reportTitle(app, r.items),
+    `${tx.writing(r.items)}: ${seconds(r.writeMs)}`,
+    `${tx.firstIndex}: ${seconds(r.firstIndexMs)}`,
+    `${tx.reopen}: ${seconds(r.resyncMs)}`,
+    ...r.queries.map((q) => `${tx.query(q.name)}: ${q.ms} ms ${tx.matches(q.total)}`)
+  ].join('\n')
+}
 
 /**
  * Lets a tester measure the data layer on their own PC: generates fictional items in a temporary folder,
@@ -17,15 +30,29 @@ const IDLE = { kind: 'idle' } as const
 
 export function SelfTestCard() {
   const [size, setSize] = useState(10_000)
+  // UX-8/UX-11 (UI/UX review 1.0.3): the outcome is announced, a failure shown, and "Copied" goes back after a while
+  const [copied, setCopied] = useState<'no' | 'yes' | 'failed'>('no')
   const [state, setState] = useSessionState<{ kind: 'idle' } | { kind: 'running'; size: number } | { kind: 'done'; r: DataSelfTestResult } | { kind: 'failed'; message: string }>('selfTest.data', IDLE)
 
   const run = async (): Promise<void> => {
+    setCopied('no')
     setState({ kind: 'running', size })
     try {
       setState({ kind: 'done', r: await withActivity(() => window.reqochet.runDataSelfTest(size)) })
     } catch (e) {
       setState({ kind: 'failed', message: e instanceof Error ? e.message : String(e) })
     }
+  }
+
+  const copy = async (r: DataSelfTestResult): Promise<void> => {
+    try {
+      const info = await window.reqochet.getAppInfo()
+      await navigator.clipboard.writeText(dataTestReport(r, `${info.name} ${info.version}`))
+      setCopied('yes')
+    } catch {
+      setCopied('failed')
+    }
+    window.setTimeout(() => setCopied('no'), 4000)
   }
 
   return (
@@ -53,20 +80,20 @@ export function SelfTestCard() {
         <table className="results">
           <tbody>
             <tr>
-              <th>{T.settings.dataTest.writing(state.r.items)}</th>
+              <th scope="row">{T.settings.dataTest.writing(state.r.items)}</th>
               <td>{seconds(state.r.writeMs)}</td>
             </tr>
             <tr>
-              <th>{T.settings.dataTest.firstIndex}</th>
+              <th scope="row">{T.settings.dataTest.firstIndex}</th>
               <td>{seconds(state.r.firstIndexMs)}</td>
             </tr>
             <tr>
-              <th>{T.settings.dataTest.reopen}</th>
+              <th scope="row">{T.settings.dataTest.reopen}</th>
               <td>{seconds(state.r.resyncMs)}</td>
             </tr>
             {state.r.queries.map((q) => (
               <tr key={q.name}>
-                <th>{T.settings.dataTest.query(q.name)}</th>
+                <th scope="row">{T.settings.dataTest.query(q.name)}</th>
                 <td>
                   {q.ms} ms <span className="muted-inline">{T.settings.dataTest.matches(q.total)}</span>
                 </td>
@@ -74,6 +101,16 @@ export function SelfTestCard() {
             ))}
           </tbody>
         </table>
+      )}
+      {state.kind === 'done' && (
+        <div className="actions selftest__copy">
+          <button type="button" className="btn" onClick={() => void copy(state.r)}>
+            {copied === 'yes' ? T.common.copied : T.settings.dataTest.copyResults}
+          </button>
+          <span role="status" className={copied === 'failed' ? 'error-text' : 'sr-only'}>
+            {copied === 'yes' ? T.common.copied : copied === 'failed' ? T.common.copyFailed : ''}
+          </span>
+        </div>
       )}
     </section>
   )

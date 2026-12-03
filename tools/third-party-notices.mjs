@@ -7,7 +7,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 /** Libraries the bundler copies into the app (src/ imports them). */
-export const BUNDLED = ['react', 'react-dom', '@tanstack/react-virtual', 'marked', 'diff', 'exceljs', 'jszip', 'saxes']
+export const BUNDLED = ['react', 'react-dom', '@tanstack/react-virtual', 'marked', 'diff', 'exceljs', 'jszip', 'saxes', 'pdf-lib']
 
 /** Fonts bundled into the window, with their licence files. */
 export const FONTS = [{ name: 'Source Serif 4 (font)', licence: 'src/renderer/src/assets/fonts/source-serif-4/OFL.txt' }]

@@ -35,6 +35,7 @@ import { createSchemaFieldOps } from './schemaFields'
 import { compareOutline, createStructureOps, outlineNumbers, planTidy } from './structure'
 import { documentFolders, watchRequirementsFolder } from './watcher'
 import { T } from '../../shared/text'
+import { documentOfPath } from '../../shared/domain'
 
 export interface WorkspaceDeps {
   store: RepositoryStore
@@ -48,6 +49,8 @@ export interface WorkspaceDeps {
   log: Pick<Logger, 'info' | 'warn' | 'error'>
   /** Watch the requirements folder so refreshes re-read only changed files (default true). */
   watchFiles?: boolean
+  /** Tells the window something it must see that no single result carries (1.0.3: a flush at the end failed). */
+  notify?(message: string): void
 }
 
 const withNumber = (i: IndexedItem, numbers: Map<string, string>): IndexedItem => {
@@ -539,7 +542,33 @@ export function createWorkspace(deps: WorkspaceDeps): WorkspaceService {
   }
 
   /** Queued, and allowed while an old version is shown (reads, opening, refresh). */
-  const qr = <A extends unknown[], R>(fn: (...a: A) => Promise<R>) => (...a: A): Promise<R> => queue.run(() => fn(...a))
+  /**
+   * The end of every queued action (1.0.3): files written without a flush (bulk writes — import, change many, moves) are
+   * flushed in one pass, so they are on the disk when the action ends. A failure is logged and shown, never silent; the
+   * action's own result stays as it is (its files are written).
+   */
+  /** QA-2 (1.0.3): a disk that keeps failing would show a notice after every action — shown at most once a minute. */
+  let lastFlushNotice = Number.NEGATIVE_INFINITY
+  const flushAfter = async <R>(run: () => Promise<R>): Promise<R> => {
+    const before = session
+    try {
+      return await run()
+    } finally {
+      for (const s of new Set([before, session])) {
+        if (!s?.repo.flushWrites) continue
+        const report = await s.repo.flushWrites().catch((e: unknown) => ({ flushed: 0, failed: [{ path: s.repo.folder, message: (e as Error).message }] }))
+        const first = report.failed[0]
+        if (first) {
+          log.error(`Flushing ${report.failed.length} written file(s) failed (first: ${first.path}: ${first.message})`)
+          if (Date.now() - lastFlushNotice >= 60_000) {
+            lastFlushNotice = Date.now()
+            deps.notify?.(T.wsMsg.flushFailed(report.failed.length, first.path, first.message))
+          }
+        }
+      }
+    }
+  }
+  const qr = <A extends unknown[], R>(fn: (...a: A) => Promise<R>) => (...a: A): Promise<R> => queue.run(() => flushAfter(() => fn(...a)))
   /** Queued writes and Git actions: refused while an old version is shown (D-19b — nothing can change there). */
   // the refusal fits every result these calls return: OpResult, SaveResult (reason) and GitResult (state) —
   const refusal = async (): Promise<{ ok: false; message: string; reason: 'error'; state: GitState }> => ({
@@ -549,7 +578,7 @@ export function createWorkspace(deps: WorkspaceDeps): WorkspaceService {
     state: await gitOps.state(need())
   })
   const q = <A extends unknown[], R>(fn: (...a: A) => Promise<R>) => (...a: A): Promise<R> =>
-    queue.run(() => (viewing ? (refusal() as Promise<unknown> as Promise<R>) : fn(...a)))
+    queue.run(() => (viewing ? (refusal() as Promise<unknown> as Promise<R>) : flushAfter(() => fn(...a))))
 
   return {
     async checkFolder(path): Promise<FolderCheck> {
@@ -633,6 +662,40 @@ export function createWorkspace(deps: WorkspaceDeps): WorkspaceService {
     deleteItem: q(items.deleteItem),
     fixFileName: q(items.fixFileName),
     renewCopyId: q(items.renewCopyId),
+
+    // CR102-16 (1.0.3): copies kept after a save did not finish — found, restored through the normal save, or discarded
+    keptCopies: async (recent?: boolean) => (await need().repo.keptCopies?.({ minAgeMs: recent ? 0 : 60_000 })) ?? [],
+    restoreKeptCopy: q(async (path: string) => {
+      const s = need()
+      const copy = (await s.repo.keptCopies?.({ minAgeMs: 0 }))?.find((c) => c.path === path)
+      if (!copy) return { ok: false as const, message: T.kept.gone }
+      const read = await s.repo.readItemFile(copy.path)
+      if (copy.kind !== 'item' || !read.ok) return { ok: false as const, message: T.kept.notRestorable }
+      // the copy replaces the file as it is now: checked against its current revision like any save
+      const now = await s.repo.readItemAt(copy.target)
+      const r = await items.saveItem({ ...read.item, document: documentOfPath(copy.target) }, now ? now.revision : null)
+      if (!r.ok) return { ok: false as const, message: r.message }
+      // CR103-04: the edit is saved; a copy that cannot be deleted now (locked) is only reported — it stays listed
+      await s.repo.removeKeptCopy?.(copy.path).catch((e: unknown) => log.warn(`Restored ${copy.target}, but the copy ${copy.path} could not be deleted: ${(e as Error).message}`))
+      log.info(`Restored the kept copy ${copy.path} into ${copy.target}`)
+      return { ok: true as const, info: info(), id: read.item.id }
+    }),
+    discardKeptCopy: q(async (path: string) => {
+      const s = need()
+      try {
+        await s.repo.removeKeptCopy?.(path)
+      } catch (e) {
+        return { ok: false as const, message: (e as Error).message }
+      }
+      log.info(`Discarded the kept copy ${path}`)
+      return { ok: true as const, info: info() }
+    }),
+    // CR103-11: only a copy the store itself lists (the same checks as Restore and Discard)
+    keptCopyFile: async (path: string) => {
+      const s = session
+      const listed = s ? (await s.repo.keptCopies?.({ minAgeMs: 0 }))?.some((c) => c.path === path) : false
+      return s && listed ? join(s.repo.folder, path) : null
+    },
     listViews: () => views.listViews(),
     saveView: q(views.saveView),
     deleteView: q(views.deleteView),

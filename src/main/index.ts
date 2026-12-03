@@ -126,7 +126,9 @@ void app.whenReady().then(async () => {
     await moveLegacyUserData(join(app.getPath('appData'), 'ReqMan'), paths.userDir, note)
     if (process.env['LOCALAPPDATA']) await removeLegacyUpdaterCache(process.env['LOCALAPPDATA'], note)
   }
-  const services = createServices(paths, app.getVersion())
+  const services = createServices(paths, app.getVersion(), (message) => {
+    for (const w of BrowserWindow.getAllWindows()) w.webContents.send(Channels.workspaceNotice, message)
+  })
   const { log } = services
   for (const m of moved) {
     if (m.startsWith('WARN ')) log.warn(m.slice(5))

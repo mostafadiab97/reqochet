@@ -50,6 +50,10 @@ export function ChangesView(props: {
   onOpenItem: (id: string) => void
   /** Opens the item on its Impact tab (theme 1b). */
   onOpenImpact?: (id: string) => void
+  /** The commit box's outcome (1.0.3: the box sits at the top of this view; there is no side panel any more). */
+  onCommitResult?: (r: GitResult) => void
+  /** "Commit and push": push the way the Git bar does. */
+  onPush?: () => void
   onClose: () => void
 }) {
   const { schema, changes: c, git } = props
@@ -248,6 +252,12 @@ export function ChangesView(props: {
           {T.changesView.close}
         </button>
       </div>
+      {/* 1.0.3 (the owner, 3 Dec 2026): the commit box above the list, so the comparison gets the full width */}
+      {uncommitted && git && props.onCommitResult && (
+        <section className="changes-view__commit" aria-label={T.changesView.commitLabel}>
+          <CommitTools state={git} blockedReason={props.blocked} onResult={props.onCommitResult} note={T.changesPanel.subtitle} {...(props.onPush ? { onPush: props.onPush } : {})} />
+        </section>
+      )}
       {exported && (
         <p className="compare__pull" role="status">
           {T.compare.exportedTo(exported)}{' '}
@@ -607,26 +617,6 @@ function LinkList({ schema, links, filter, onOpen }: { schema: Schema; links: Li
         </li>
       ))}
     </ul>
-  )
-}
-
-/**
- * The commit panel next to the Changes view when it shows uncommitted changes. Comparing other versions has
- * no side panel since 0.19.0: what is compared and the export sit at the top of the Changes view.
- */
-export function ChangesSide(props: { git: GitState; blocked: string | null; onResult: (r: GitResult) => void; onPush: () => void }) {
-  return (
-    <aside className="editor changes scroll" aria-label={T.changesView.commitLabel}>
-      <header className="editor__header">
-        <div>
-          <h2 className="editor__heading">{T.changesView.commitTitle}</h2>
-          <div className="editor__type">{T.changesPanel.subtitle}</div>
-        </div>
-      </header>
-      <div className="editor__body">
-        <CommitTools state={props.git} blockedReason={props.blocked} onResult={props.onResult} onPush={props.onPush} />
-      </div>
-    </aside>
   )
 }
 

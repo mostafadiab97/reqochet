@@ -88,7 +88,8 @@ On the start screen:
 1. Click **Changes** in the top bar: every requirement you changed is listed, field by field, old and new side by side.
    When it says **+ settings**, the project settings changed too (item types, fields, link types, coverage rules in
    `schema.yaml`); they are committed together with the requirements.
-2. Write a commit message on the right ("Add door lock requirements") and click **Commit**.
+2. At the top of the Changes view, write a one-line summary ("Add door lock requirements") and click **Commit**
+   beside it. **Add details** opens a second box for a longer explanation.
 3. Click **Push**: your colleagues get the change with **Pull**. (Or use **▾ → Commit and push** next to Commit.)
 
 A new project with no remote shows **Publish to a Git host…** instead of Pull and Push: create an empty repository on
@@ -261,9 +262,10 @@ sit at the top next to **Close changes**.
 
 - Take back one part with **↶** (a field, the text, one link), one item with **Discard this item's changes**, chosen
   items with **Discard N chosen**, or everything with **Discard all changes**.
-- **Commit:** message on the right → **Commit N files** (or **▾ → Commit and push**). Only the `requirements/`
-  folder is committed — never your code. **Author: …** shows the name Git writes into your commits; **Change…** sets
-  it for this repository only.
+- **Commit (1.0.3):** the box at the top — a one-line summary and **Commit N files** beside it (or **▾ → Commit and
+  push**); **Add details** for a longer explanation (it becomes the body of the commit message; Ctrl+Enter commits from
+  there too). Only the `requirements/` folder is committed — never your code. **Author: …** shows the name Git writes
+  into your commits; **Change…** sets it for this repository only.
 
 ### Push
 
@@ -385,6 +387,12 @@ match its ID. Click it for the list; click a problem to open the item; many have
 name**). A file copied into another document (two files with the same ID) gets **Give the copy a new ID**: the copy
 gets a fresh ID, its copied children follow it, and its parent is dropped when the parent lives in another document
 (the copy then sits at the top of its own document); the original stays as it was. reqochet never guesses silently and never deletes data to "fix" something.
+
+**A save did not finish (1.0.3).** If a save cannot replace the file (for example another program keeps it open),
+reqochet keeps what you typed in a copy next to it. A window **A save did not finish** shows such copies right away
+and whenever the project opens: **Restore it** saves the copy the normal way (it asks again if the file was changed or
+deleted since), **Show the file** opens the folder, **Discard it** deletes the copy (it asks again), **Later** closes
+the window. Until you handle a copy it is listed first in the Problems panel, with **Handle…**.
 
 ---
 

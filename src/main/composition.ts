@@ -35,7 +35,8 @@ export interface Paths {
   packaged: boolean
 }
 
-export function createServices(paths: Paths, version = '0.0.0'): Services {
+/** `notify`: shows a message in the open windows (1.0.3: a flush at the end of an action failed). */
+export function createServices(paths: Paths, version = '0.0.0', notify?: (message: string) => void): Services {
   const log = createFileLogger(paths.logDir)
   const git = createSystemGitAdapter()
   // New requirements folders start from the shipped default schema.
@@ -66,7 +67,8 @@ export function createServices(paths: Paths, version = '0.0.0'): Services {
             store: repositories,
             git,
             openIndex: (root) => createSqliteIndexCache(join(userDir, 'cache', cacheFileName(root))),
-            openIndexAt: (file) => createSqliteIndexCache(file),
+            // CR103-12: an old version's index is opened beside the current one — SQLite's defaults, no extra memory
+            openIndexAt: (file) => createSqliteIndexCache(file, { pageCache: false }),
             userDir,
             log: { info: () => {}, warn: (m) => log.warn(`Self-test: ${m}`), error: (m, e) => log.error(`Self-test: ${m}`, e) }
           })
@@ -77,9 +79,11 @@ export function createServices(paths: Paths, version = '0.0.0'): Services {
       // One index file per repository, outside the repository: %APPDATA%\reqochet\cache\<hash>.sqlite
       openIndex: (root) => createSqliteIndexCache(join(paths.userDir, 'cache', cacheFileName(root))),
       // an old version's temporary index: in cache\versions\, emptied at start
-      openIndexAt: (file) => createSqliteIndexCache(file),
+      // CR103-12: an old version's index is opened beside the current one — SQLite's defaults, no extra memory
+      openIndexAt: (file) => createSqliteIndexCache(file, { pageCache: false }),
       userDir: paths.userDir,
-      log
+      log,
+      notify
     })
   }
 }

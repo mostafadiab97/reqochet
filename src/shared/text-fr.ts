@@ -229,7 +229,9 @@ export const fr: Texts = {
       firstIndex: 'Première indexation (une fois par PC et par dépôt)',
       reopen: 'Réouverture (rien n’a changé)',
       query: (name: string) => `Requête\u00A0: ${name}`,
-      matches: (count: number) => `(${n(count)} résultat${s(count)})`
+      matches: (count: number) => `(${n(count)} résultat${s(count)})`,
+      copyResults: 'Copier les résultats',
+      reportTitle: (app: string, count: number) => `${app} — autotest des données avec ${n(count)} éléments`
     },
     releaseTest: {
       steps: (count: number) => `Afficher les ${count} étapes`,
@@ -853,6 +855,10 @@ export const fr: Texts = {
     message: 'Message de commit',
     messageFirst: 'Écrivez d’abord un message\u00A0: ce qui a changé et pourquoi.',
     messagePlaceholder: 'Ce qui a changé et pourquoi, par ex. «\u00A0Précision de température renforcée après la revue client\u00A0»',
+    summaryPlaceholder: 'Ce qui a changé, en une ligne',
+    addDetails: 'Ajouter des détails',
+    details: 'Détails (facultatif)',
+    detailsPlaceholder: 'Pourquoi, et ce qu’un relecteur devrait savoir',
     as: (name: string, email: string) => `En tant que ${name} <${email}>`,
     committing: 'Commit en cours…',
     commit: (count: number) => `Commit de ${count} fichier${s(count)}`,
@@ -1056,7 +1062,8 @@ export const fr: Texts = {
       parent: 'Parents inexistants',
       file: 'Fichiers illisibles',
       'file-name': 'Le nom du fichier ne correspond pas à l’ID',
-      other: 'Autres problèmes'
+      other: 'Autres problèmes',
+      kept: 'Copies conservées (un enregistrement n’a pas abouti)'
     },
     fixAll: (count: number) => `Tout corriger (${count})`,
     severityError: 'Erreur',
@@ -1360,6 +1367,7 @@ export const fr: Texts = {
   },
 
   coreMsg: {
+    notKeptCopy: (path: string) => `${path} n’est pas une copie conservée.`,
     parentMissing: (parent: string) => `Le parent ${parent} n’existe pas.`,
     fileNameWrong: (path: string, id: string) => `Le fichier ${path} contient ${id}\u00A0; il devrait s’appeler ${id}.md.`,
     fileUnreadable: 'Ce fichier n’a pas pu être lu.',
@@ -1462,6 +1470,30 @@ export const fr: Texts = {
     oldUnreadable: (hash: string) => `La version de ${hash} n’a pas pu être lue.`
   },
 
+  kept: {
+    title: 'Un enregistrement n’a pas abouti',
+    intro: 'reqochet a conservé ce qui a été saisi dans un fichier à part. Restaurez-le, regardez le fichier ou supprimez-le.',
+    item: (id: string, title: string, date: string) => `Votre modification de ${id} «\u00A0${title}\u00A0» a été conservée (${date}).`,
+    other: (file: string, date: string) => `Une modification de ${file} a été conservée (${date}).`,
+    unreadable: (file: string, date: string) => `Une copie conservée (${file}, ${date}) ne peut pas être lue comme élément\u00A0: affichez-la ou supprimez-la.`,
+    same: 'Elle est identique au fichier enregistré\u00A0: rien n’est perdu si vous la supprimez.',
+    changed: 'Le fichier a été modifié après la conservation de cette copie.',
+    restore: 'Restaurer',
+    show: 'Afficher le fichier',
+    discard: 'Supprimer',
+    later: 'Plus tard',
+    askRestore: (id: string) => `${id} a été modifié après la conservation de cette copie. Restaurer la copie quand même\u00A0? La modification plus récente est remplacée.`,
+    yesRestore: 'Restaurer quand même',
+    askDiscard: 'Supprimer cette copie\u00A0? La modification qu’elle contient est perdue.',
+    yesDiscard: 'Oui, supprimer',
+    restored: (id: string) => `${id} restauré.`,
+    gone: 'Cette copie n’est plus là.',
+    notRestorable: 'Cette copie ne peut pas être lue comme élément. Affichez-la ou supprimez-la.',
+    problem: 'Un enregistrement n’a pas abouti\u00A0; cette copie a été conservée.',
+    open: 'Traiter…',
+    openTooltip: 'Restaurer, afficher ou supprimer la copie conservée',
+    openFor: (subject: string) => `Traiter la copie conservée de ${subject}`
+  },
   wsMsg: {
     changedMeanwhile: 'Le fichier a changé pendant que reqochet travaillait dessus\u00A0; rien n’a été modifié. Réessayez.',
     folderRenameDirty: 'Le dossier du projet contient des modifications sans commit (requirements/.reqman). Faites d’abord un commit ou abandonnez-les, puis mettez le projet à jour\u00A0: le commit de renommage ne contient que le renommage.',
@@ -1493,6 +1525,7 @@ export const fr: Texts = {
     movingStopped: (id: string) => `${id} n’a pas pu être lu\u00A0; le déplacement s’est arrêté.`,
     moveLoop: (parent: string, id: string) => `${parent} est ${id} lui-même ou l’un de ses enfants.`,
     notFound: (id: string) => `${id} introuvable.`,
+    flushFailed: (n: number, file: string, reason: string) => `${n} fichier(s) enregistré(s) n’ont pas pu être confirmés sur le disque (premier : ${file} — ${reason}). Les modifications sont écrites ; vérifiez le disque, puis enregistrez à nouveau ou faites un commit.`,
     exportBusy: 'Le fichier est ouvert dans un autre programme (par ex. Excel). Fermez-le là-bas et exportez à nouveau.',
     exportTitle: 'Exporter',
     chooseRepo: 'Choisir le dossier du dépôt Git',

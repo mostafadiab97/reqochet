@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto'
-import { documentOfPath } from '../../shared/domain'
+import { documentOfPath, isKeptCopyPath, KEPT_COPY_PATTERN, type KeptCopy } from '../../shared/domain'
 import { mkdir, readdir, readFile, lstat, stat, writeFile, rmdir } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join } from 'node:path'
 import { generateId, ITEM_FILE_EXTENSION, parseItemFile, serializeItem, type FieldValue, type Item } from '../items'
 import { isMap, isSeq, parseDocument, type YAMLMap, type YAMLSeq } from 'yaml'
 import { parseSchema, type CoverageRule, type FieldDef } from '../schema'
-import { removeFile, renameFile, writeFileAtomic } from '../safe-files'
+import { flushFile, removeFile, renameFile, writeFileAtomic } from '../safe-files'
 import { checkRepository } from './checks'
 import { ConflictError } from './errors'
 import { T } from '../../shared/text'
@@ -135,6 +135,47 @@ export function createFileRepositoryStore(defaultSchemaFile: string): Repository
       const r = parseItemFile(content, fieldIds)
       return r.ok ? { ok: true, item: r.item, revision: revisionOf(content) } : { ok: false, error: r.error, revision: revisionOf(content) }
     }
+
+    /**
+     * The file a kept copy was meant to replace (CR102-16), or null when `rel` is not a kept copy's name: an item file's
+     * copy in requirements/ or a document folder, or schema.yaml's in the project folder. Nothing else is ever touched.
+     */
+    const keptCopyTarget = (rel: string): string | null => {
+      const m = KEPT_COPY_PATTERN.exec(rel)
+      if (!m || !isKeptCopyPath(rel)) return null
+      const [, dir, name] = m as unknown as [string, string | undefined, string]
+      if (dir === metaDir) return name === SCHEMA_FILE ? `${dir}/${name}` : null
+      if (dir !== undefined && !isDocumentName(dir)) return null
+      return name.endsWith(ITEM_FILE_EXTENSION) ? (dir ? `${dir}/${name}` : name) : null
+    }
+    const describeKeptCopy = async (rel: string, mtimeMs: number): Promise<KeptCopy> => {
+      const target = keptCopyTarget(rel) as string
+      const kind = target.endsWith(ITEM_FILE_EXTENSION) ? 'item' : 'other'
+      // CR103-10: only plain files, and nothing over the item-file limit is read whole (as readAt)
+      const plain = async (path: string) => {
+        const info = await lstat(path).catch(() => null)
+        return info?.isFile() && info.size <= MAX_ITEM_FILE_BYTES ? info : null
+      }
+      const copyInfo = await plain(join(folder, rel))
+      const targetInfo = await plain(join(folder, target))
+      const copyText = copyInfo ? await readFile(join(folder, rel), 'utf8').catch(() => null) : null
+      const targetText = targetInfo ? await readFile(join(folder, target), 'utf8').catch(() => null) : null
+      const parsed = kind === 'item' && copyText !== null ? parseItemFile(copyText, fieldIds) : null
+      return {
+        path: rel,
+        target,
+        kind,
+        ...(parsed?.ok ? { id: parsed.item.id, title: parsed.item.title } : {}),
+        date: new Date(mtimeMs).toISOString(),
+        restorable: parsed?.ok === true,
+        sameAsSaved: copyText !== null && copyText === targetText,
+        // CR103-05: a file deleted since counts as changed (Restore asks again before re-creating it)
+        changedSince: targetInfo === null || targetInfo.mtimeMs > mtimeMs
+      }
+    }
+
+    /** Files written without a flush, waiting for `flushWrites` at the end of the action (1.0.3). */
+    const unflushed = new Set<string>()
 
     const repo: RequirementsRepo = {
       root,
@@ -413,7 +454,52 @@ export function createFileRepositoryStore(defaultSchemaFile: string): Repository
         const content = serializeItem(item, schema)
         // flushed only for a single save (the editor's), not for bulk writes (import, change many…) — see writeFileAtomic
         await atomicWrite(file, content, options.flush === true)
+        if (options.flush === true) unflushed.delete(file)
+        else unflushed.add(file)
         return revisionOf(content)
+      },
+
+      async keptCopies(opts = {}) {
+        const minAge = opts.minAgeMs ?? 60_000
+        const now = Date.now()
+        const found: KeptCopy[] = []
+        for (const d of ['', metaDir, ...(await listDocuments())]) {
+          const names = await readdir(d ? join(folder, d) : folder).catch(() => [] as string[])
+          for (const n of names) {
+            const rel = d ? `${d}/${n}` : n
+            if (!keptCopyTarget(rel)) continue
+            const info = await lstat(join(folder, rel)).catch(() => null)
+            if (!info?.isFile() || now - info.mtimeMs < minAge) continue
+            found.push(await describeKeptCopy(rel, info.mtimeMs))
+          }
+        }
+        return found.sort((a, b) => (a.date > b.date ? -1 : a.date < b.date ? 1 : 0))
+      },
+
+      async removeKeptCopy(path) {
+        if (!keptCopyTarget(path)) throw new Error(T.coreMsg.notKeptCopy(path))
+        // SEC-103-03: only a plain file in a real folder (a document folder that is a link is not followed)
+        const parts = path.split('/')
+        const dir = parts.length > 1 ? await lstat(join(folder, parts[0] as string)).catch(() => null) : null
+        const file = await lstat(join(folder, path)).catch(() => null)
+        if ((parts.length > 1 && !dir?.isDirectory()) || (file && !file.isFile())) throw new Error(T.coreMsg.notKeptCopy(path))
+        await removeFile(join(folder, path))
+      },
+
+      async flushWrites() {
+        const files = [...unflushed]
+        unflushed.clear()
+        const failed: { path: string; message: string }[] = []
+        // 8 at a time: on Windows a flush pass at the end costs ~0.3 ms per file (more at once does not help)
+        let next = 0
+        const worker = async (): Promise<void> => {
+          while (next < files.length) {
+            const file = files[next++] as string
+            await flushFile(file).catch((e: unknown) => failed.push({ path: file, message: (e as Error).message }))
+          }
+        }
+        await Promise.all(Array.from({ length: Math.min(8, files.length) }, worker))
+        return { flushed: files.length - failed.length, failed }
       },
 
       async deleteItem(id, options = {}) {

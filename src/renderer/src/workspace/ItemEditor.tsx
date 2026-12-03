@@ -27,6 +27,8 @@ export function ItemEditor(props: {
   schema: Schema
   target: EditorTarget
   onSaved: (id: string) => void
+  /** A save failed for a reason other than a conflict or invalid input: the window looks for a kept copy (CR102-16). */
+  onSaveFailed?: () => void
   onDeleted: () => void
   onMoved: () => void
   /** Links were added, removed or confirmed (this item's file or another one changed). */
@@ -183,10 +185,12 @@ export function ItemEditor(props: {
       } else {
         setIssues(r.issues ?? [])
         setStatus({ kind: 'error', message: r.message, conflict: r.reason === 'conflict' })
+        if (r.reason === 'error') props.onSaveFailed?.()
         return false
       }
     } catch (e) {
       setStatus({ kind: 'error', message: errorMessage(e) })
+      props.onSaveFailed?.()
       return false
     }
   }, [form, status.kind, isNew, details, base, props])

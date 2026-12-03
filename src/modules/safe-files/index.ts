@@ -71,6 +71,27 @@ export async function writeFileAtomic(file: string, content: string | Uint8Array
   }
 }
 
+/**
+ * Writes an already written file through to the disk (1.0.3: bulk writes are flushed once at the end of the action —
+ * on Windows a flush right after writing costs ~7 ms per file, a flush at the end ~0.3 ms; tests/measure-flush-1.0.3).
+ * A file that is gone by now is fine (moved or deleted later in the same action): nothing to flush.
+ */
+export async function flushFile(file: string): Promise<void> {
+  let handle
+  try {
+    // CR103-03: retried while Windows (antivirus, indexer) still holds the file it just saw written
+    handle = await withRetry(() => open(file, 'r+'))
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return
+    throw e
+  }
+  try {
+    await handle.sync()
+  } finally {
+    await handle.close()
+  }
+}
+
 /** Deletes a file (no error if it does not exist), retried while Windows holds a lock. */
 export const removeFile = (file: string, waits?: readonly number[]): Promise<void> => withRetry(() => rm(file, { force: true }), waits)
 

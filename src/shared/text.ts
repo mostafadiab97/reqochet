@@ -243,7 +243,9 @@ const en = {
       firstIndex: 'First indexing (once per PC, per repository)',
       reopen: 'Re-opening (nothing changed)',
       query: (name: string) => `Query: ${name}`,
-      matches: (count: number) => `(${n(count)} matches)`
+      matches: (count: number) => `(${n(count)} matches)`,
+      copyResults: 'Copy results',
+      reportTitle: (app: string, count: number) => `${app} — data self-test with ${n(count)} items`
     },
     releaseTest: {
       steps: (count: number) => `Show the ${count} steps`,
@@ -870,6 +872,10 @@ const en = {
     message: 'Commit message',
     messageFirst: 'Write a message first: what changed and why.',
     messagePlaceholder: 'What changed and why, e.g. “Tighten temperature accuracy after customer review”',
+    summaryPlaceholder: 'What changed, in one line',
+    addDetails: 'Add details',
+    details: 'Details (optional)',
+    detailsPlaceholder: 'Why, and anything a reviewer should know',
     as: (name: string, email: string) => `As ${name} <${email}>`,
     committing: 'Committing…',
     commit: (count: number) => `Commit ${count} file${s(count)}`,
@@ -1076,8 +1082,9 @@ const en = {
       parent: 'Parents that do not exist',
       file: 'Files that cannot be read',
       'file-name': 'File name does not match the ID',
-      other: 'Other problems'
-    } as Record<'schema' | 'id' | 'links' | 'parent' | 'file' | 'file-name' | 'other', string>,
+      other: 'Other problems',
+      kept: 'Kept copies (a save did not finish)'
+    } as Record<'schema' | 'id' | 'links' | 'parent' | 'file' | 'file-name' | 'kept' | 'other', string>,
     fixAll: (count: number) => `Fix all ${count}`,
     severityError: 'Error',
     severityWarning: 'Warning',
@@ -1381,6 +1388,7 @@ const en = {
   },
 
   coreMsg: {
+    notKeptCopy: (path: string) => `${path} is not a kept copy.`,
     parentMissing: (parent: string) => `Parent ${parent} does not exist.`,
     fileNameWrong: (path: string, id: string) => `The file ${path} holds ${id}; it should be named ${id}.md.`,
     fileUnreadable: 'This file could not be read.',
@@ -1483,6 +1491,30 @@ const en = {
     oldUnreadable: (hash: string) => `The version in ${hash} could not be read.`
   },
 
+  kept: {
+    title: 'A save did not finish',
+    intro: 'reqochet kept what was typed in a separate file. Restore it, look at the file, or discard it.',
+    item: (id: string, title: string, date: string) => `Your edit of ${id} “${title}” was kept (${date}).`,
+    other: (file: string, date: string) => `A change of ${file} was kept (${date}).`,
+    unreadable: (file: string, date: string) => `A kept copy (${file}, ${date}) cannot be read as an item: show it or discard it.`,
+    same: 'It is the same as the saved file: nothing is lost if you discard it.',
+    changed: 'The file was changed after this copy was kept.',
+    restore: 'Restore it',
+    show: 'Show the file',
+    discard: 'Discard it',
+    later: 'Later',
+    askRestore: (id: string) => `${id} was changed after this copy was kept. Restore the copy anyway? The later change is replaced.`,
+    yesRestore: 'Restore anyway',
+    askDiscard: 'Discard this copy? The edit in it is lost.',
+    yesDiscard: 'Yes, discard it',
+    restored: (id: string) => `${id} restored.`,
+    gone: 'This copy is not there any more.',
+    notRestorable: 'This copy cannot be read as an item. Show it or discard it.',
+    problem: 'A save did not finish; this copy was kept.',
+    open: 'Handle…',
+    openTooltip: 'Restore, show or discard the kept copy',
+    openFor: (subject: string) => `Handle the kept copy of ${subject}`
+  },
   wsMsg: {
     changedMeanwhile: 'The file changed while reqochet was working on it; nothing was changed. Try again.',
     folderRenameDirty: 'The project folder has changes that are not committed yet (requirements/.reqman). Commit or discard them first, then update the project — the rename commit holds only the rename.',
@@ -1514,6 +1546,7 @@ const en = {
     movingStopped: (id: string) => `${id} could not be read; moving stopped.`,
     moveLoop: (parent: string, id: string) => `${parent} is ${id} itself or one of its children.`,
     notFound: (id: string) => `${id} not found.`,
+    flushFailed: (n: number, file: string, reason: string) => `${n} saved file(s) could not be confirmed on the disk (first: ${file} — ${reason}). The changes are written; check the disk, then save again or commit.`,
     exportBusy: 'The file is open in another program (e.g. Excel). Close it there and export again.',
     exportTitle: 'Export',
     chooseRepo: 'Choose the Git repository folder',

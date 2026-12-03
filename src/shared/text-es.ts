@@ -228,7 +228,9 @@ export const es: Texts = {
       firstIndex: 'Primera indexación (una vez por PC y repositorio)',
       reopen: 'Reapertura (sin cambios)',
       query: (name: string) => `Consulta: ${name}`,
-      matches: (count: number) => `(${n(count)} ${count === 1 ? 'coincidencia' : 'coincidencias'})`
+      matches: (count: number) => `(${n(count)} ${count === 1 ? 'coincidencia' : 'coincidencias'})`,
+      copyResults: 'Copiar resultados',
+      reportTitle: (app: string, count: number) => `${app} — autoprueba de datos con ${n(count)} elementos`
     },
     releaseTest: {
       steps: (count: number) => `Mostrar los ${count} pasos`,
@@ -852,6 +854,10 @@ export const es: Texts = {
     message: 'Mensaje de confirmación',
     messageFirst: 'Escriba primero un mensaje: qué cambió y por qué.',
     messagePlaceholder: 'Qué cambió y por qué, p. ej. «Ajustar la precisión de temperatura tras la revisión del cliente»',
+    summaryPlaceholder: 'Qué cambió, en una línea',
+    addDetails: 'Añadir detalles',
+    details: 'Detalles (opcional)',
+    detailsPlaceholder: 'Por qué, y lo que un revisor debería saber',
     as: (name: string, email: string) => `Como ${name} <${email}>`,
     committing: 'Confirmando…',
     commit: (count: number) => `Confirmar ${count} ${count === 1 ? 'archivo' : 'archivos'}`,
@@ -1055,8 +1061,9 @@ export const es: Texts = {
       parent: 'Padres que no existen',
       file: 'Archivos que no se pueden leer',
       'file-name': 'El nombre del archivo no coincide con el ID',
-      other: 'Otros problemas'
-    } as Record<'schema' | 'id' | 'links' | 'parent' | 'file' | 'file-name' | 'other', string>,
+      other: 'Otros problemas',
+      kept: 'Copias guardadas (un guardado no terminó)'
+    } as Record<'schema' | 'id' | 'links' | 'parent' | 'file' | 'file-name' | 'kept' | 'other', string>,
     fixAll: (count: number) => `Corregir los ${count}`,
     severityError: 'Error',
     severityWarning: 'Advertencia',
@@ -1359,6 +1366,7 @@ export const es: Texts = {
   },
 
   coreMsg: {
+    notKeptCopy: (path: string) => `${path} no es una copia guardada.`,
     parentMissing: (parent: string) => `El padre ${parent} no existe.`,
     fileNameWrong: (path: string, id: string) => `El archivo ${path} contiene ${id}; debería llamarse ${id}.md.`,
     fileUnreadable: 'No se pudo leer este archivo.',
@@ -1461,6 +1469,30 @@ export const es: Texts = {
     oldUnreadable: (hash: string) => `No se pudo leer la versión de ${hash}.`
   },
 
+  kept: {
+    title: 'Un guardado no terminó',
+    intro: 'reqochet guardó lo escrito en un archivo aparte. Restáurelo, mire el archivo o descártelo.',
+    item: (id: string, title: string, date: string) => `Su cambio de ${id} «${title}» se guardó aparte (${date}).`,
+    other: (file: string, date: string) => `Un cambio de ${file} se guardó aparte (${date}).`,
+    unreadable: (file: string, date: string) => `Una copia guardada (${file}, ${date}) no se puede leer como elemento: muéstrela o descártela.`,
+    same: 'Es igual al archivo guardado: no se pierde nada si la descarta.',
+    changed: 'El archivo cambió después de guardar esta copia.',
+    restore: 'Restaurar',
+    show: 'Mostrar el archivo',
+    discard: 'Descartar',
+    later: 'Más tarde',
+    askRestore: (id: string) => `${id} cambió después de guardar esta copia. ¿Restaurar la copia de todos modos? El cambio posterior se reemplaza.`,
+    yesRestore: 'Restaurar de todos modos',
+    askDiscard: '¿Descartar esta copia? El cambio que contiene se pierde.',
+    yesDiscard: 'Sí, descartar',
+    restored: (id: string) => `${id} restaurado.`,
+    gone: 'Esta copia ya no está.',
+    notRestorable: 'Esta copia no se puede leer como elemento. Muéstrela o descártela.',
+    problem: 'Un guardado no terminó; se guardó esta copia.',
+    open: 'Resolver…',
+    openTooltip: 'Restaurar, mostrar o descartar la copia guardada',
+    openFor: (subject: string) => `Resolver la copia guardada de ${subject}`
+  },
   wsMsg: {
     changedMeanwhile: 'El archivo cambió mientras reqochet trabajaba con él; no se cambió nada. Inténtelo de nuevo.',
     folderRenameDirty: 'La carpeta del proyecto tiene cambios que aún no están confirmados (requirements/.reqman). Confírmelos o descártelos primero y después actualice el proyecto: la confirmación del cambio de nombre contiene solo el cambio de nombre.',
@@ -1492,6 +1524,7 @@ export const es: Texts = {
     movingStopped: (id: string) => `No se pudo leer ${id}; el movimiento se detuvo.`,
     moveLoop: (parent: string, id: string) => `${parent} es ${id} mismo o uno de sus hijos.`,
     notFound: (id: string) => `${id} no encontrado.`,
+    flushFailed: (n: number, file: string, reason: string) => `No se pudo confirmar en el disco ${n} archivo(s) guardado(s) (el primero: ${file} — ${reason}). Los cambios están escritos; revise el disco y luego guarde de nuevo o haga commit.`,
     exportBusy: 'El archivo está abierto en otro programa (p. ej. Excel). Ciérrelo allí y exporte de nuevo.',
     exportTitle: 'Exportar',
     chooseRepo: 'Elija la carpeta del repositorio Git',

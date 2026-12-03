@@ -1744,6 +1744,52 @@ code {
   max-width: 100%;
 }
 
+/* 1.0.3 (the owner, 3 Dec 2026): the commit box above the list of changes — no side panel, the comparison gets the
+   full width; one summary line with the Commit button beside it, details only when asked for */
+.changes-view__commit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rm-space-xs);
+  padding: var(--rm-space-sm) var(--rm-space-md);
+  border: var(--rm-shape-border-width) solid var(--rm-color-border);
+  border-radius: var(--rm-shape-radius-medium);
+  background: var(--rm-color-surface);
+}
+
+.changes-view__commit .commit-tools {
+  gap: var(--rm-space-sm);
+}
+
+/* in the box the message form needs no divider above it */
+.changes-view__commit .changes__commit:not(:first-child) {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.changes__commit-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--rm-space-sm);
+  inline-size: 100%;
+}
+
+.changes__commit .changes__summary {
+  flex: 1 1 16rem;
+  inline-size: auto;
+}
+
+.changes__commit-row .split {
+  align-self: flex-end;
+}
+
+.changes__commit-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--rm-space-xs) var(--rm-space-md);
+}
+
 .compare__custom {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -5427,4 +5473,40 @@ select:not([multiple]) {
 }
 .writing__hints p {
   margin: var(--rm-space-xs) 0 0;
+}
+
+/* CR102-16 (1.0.3): copies kept after a save did not finish — one bordered row per copy */
+.kept {
+  align-self: stretch;
+  inline-size: 100%;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--rm-space-sm);
+}
+
+.kept__row {
+  border: var(--rm-shape-border-width) solid var(--rm-color-border);
+  border-radius: var(--rm-shape-radius-medium);
+  padding: var(--rm-space-sm) var(--rm-space-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--rm-space-xs);
+}
+
+.kept__what {
+  margin: 0;
+  font-weight: var(--rm-font-weight-strong);
+}
+
+.kept__row .muted,
+.kept__ask p {
+  margin: 0;
+}
+
+/* UX-9 (UI/UX review 1.0.3): "Copy results" not glued to the table above it */
+.selftest__copy {
+  margin-block-start: var(--rm-space-sm);
 }

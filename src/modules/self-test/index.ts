@@ -252,7 +252,7 @@ export async function runReleaseSelfTest(deps: SelfTestDeps): Promise<ReleaseSel
     })
 
     await step('Export CSV, Markdown and Excel', async () => {
-      const text = (c: string | Uint8Array): string => (typeof c === 'string' ? c : '')
+      const text = (c: string | Uint8Array | string[]): string => (typeof c === 'string' ? c : '')
       const csv = await W().exportItems({ scope: 'all', columns: ['id', 'title', 'level', 'parent', 'text', 'links'], format: 'csv' })
       expect(csv.count === 3 && text(csv.content).includes(id('req')), 'The CSV export is incomplete.')
       const md = await W().exportItems({ scope: 'all', columns: ['id', 'title', 'text'], format: 'markdown' })

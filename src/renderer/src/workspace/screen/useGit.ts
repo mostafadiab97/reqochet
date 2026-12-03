@@ -33,6 +33,10 @@ export function useGit(opts: { dataVersion: number; dirty: boolean; afterChange:
     }
   }, [dataVersion])
 
+  // the core's own messages that no single call returns (1.0.3: saved files the disk did not confirm) — shown here,
+  // in the same notice line as Git's outcomes, so they cannot be missed
+  useEffect(() => window.reqochet.onWorkspaceNotice((message) => setNotice({ ok: false, message })), [])
+
   const blocked = dirty ? T.git.blocked : null
   const dismiss = useCallback(() => setNotice(null), [])
 
@@ -124,6 +128,8 @@ export function useGit(opts: { dataVersion: number; dirty: boolean; afterChange:
     busy,
     notice,
     dismiss,
+    /** Shows a short outcome in the notice line (1.0.3: a kept copy restored). */
+    say: (message: string) => setNotice({ ok: true, message }),
     blocked,
     run,
     onPanelResult,

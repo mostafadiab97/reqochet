@@ -180,10 +180,21 @@ function prepareTables(db: DatabaseSync): void {
   db.prepare("INSERT INTO meta(key, value) VALUES('format', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(FORMAT_VERSION)
 }
 
-export function createSqliteIndexCache(dbFile: string): IndexCache {
+export interface SqliteIndexOptions {
+  /**
+   * A larger page cache (up to 128 MB) and memory-mapped reads (up to 256 MB) — on by default since 1.0.3. Measured on
+   * the Windows runner at 50,000 items: gap count 450 → 157 ms, type filter 8.8 → 3.3 ms, first page 22 → 13 ms, text
+   * search 25 → 16 ms; about 30–55 MB more memory (tests/measure-index-1.0.3). Only connection settings: the tables do
+   * not change, so no FORMAT_VERSION bump. `false` = SQLite's defaults (2 MB, no mapping), for the measurement.
+   */
+  pageCache?: boolean
+}
+
+export function createSqliteIndexCache(dbFile: string, options: SqliteIndexOptions = {}): IndexCache {
   if (dbFile !== ':memory:') mkdirSync(dirname(dbFile), { recursive: true })
   const db = new DatabaseSync(dbFile)
   db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA temp_store = MEMORY;')
+  if (options.pageCache !== false) db.exec('PRAGMA cache_size = -131072; PRAGMA mmap_size = 268435456;')
   prepareTables(db)
   /** Field IDs of the schema last synced with; query results show only these. */
   let fieldIds: ReadonlySet<string> = new Set()
