@@ -469,7 +469,9 @@ export function createFileRepositoryStore(defaultSchemaFile: string): Repository
             const rel = d ? `${d}/${n}` : n
             if (!keptCopyTarget(rel)) continue
             const info = await lstat(join(folder, rel)).catch(() => null)
-            if (!info?.isFile() || now - info.mtimeMs < minAge) continue
+            // with no minimum age nothing is left out: on Windows a file written a moment ago can carry a time a little
+            // ahead of the clock (the 1.0.3 test build), and right after a failed save exactly that copy matters
+            if (!info?.isFile() || (minAge > 0 && now - info.mtimeMs < minAge)) continue
             found.push(await describeKeptCopy(rel, info.mtimeMs))
           }
         }

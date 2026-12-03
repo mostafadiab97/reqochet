@@ -30,7 +30,7 @@ const { T } = await import('../src/shared/text')
 
 const schemaFile = join(__dirname, '..', 'config', 'default-schema.yaml')
 const base = mkdtempSync(join(tmpdir(), 'rq-bulkflush-'))
-afterAll(() => rmSync(base, { recursive: true, force: true }))
+afterAll(() => rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }))
 
 describe('the repository remembers unflushed writes (1.0.3)', () => {
   it('flushes each bulk-written file once, skips the flushed save, and forgets them afterwards', async () => {

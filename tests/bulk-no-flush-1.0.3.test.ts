@@ -29,7 +29,7 @@ const { generateItems, runDataBenchmark } = await import('../src/modules/sample-
 
 const schemaFile = join(__dirname, '..', 'config', 'default-schema.yaml')
 const base = mkdtempSync(join(tmpdir(), 'rq-noflush-'))
-afterAll(() => rmSync(base, { recursive: true, force: true }))
+afterAll(() => rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }))
 
 describe("bulk writes do not flush each file (1.0.3 check of the owner's 47 s)", () => {
   it('the data self-test writes its items without a single flush', async () => {

@@ -16,7 +16,7 @@ import { T } from '../src/shared/text'
 
 const schemaFile = join(__dirname, '..', 'config', 'default-schema.yaml')
 const base = mkdtempSync(join(tmpdir(), 'rq-kept-'))
-afterAll(() => rmSync(base, { recursive: true, force: true }))
+afterAll(() => rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }))
 const quiet = { info: () => undefined, warn: () => undefined, error: () => undefined }
 const minutesAgo = (n: number): Date => new Date(Date.now() - n * 60_000)
 
@@ -49,6 +49,9 @@ describe('finding kept copies (store)', () => {
     expect(found).toHaveLength(1)
     expect(found?.[0]).toMatchObject({ path: copy, target: aPath, kind: 'item', id: a.id, title: 'Brakes stop the car within 40 m', restorable: true, sameAsSaved: false, changedSince: false })
     // right after a failed save the young one counts too (it is unreadable as an item: Show and Discard only)
+    // a copy whose time is a little ahead of the clock (Windows, right after writing) still counts with no minimum age
+    const ahead = new Date(Date.now() + 2_000)
+    await utimes(join(repo.folder, young), ahead, ahead)
     const all = await repo.keptCopies?.({ minAgeMs: 0 })
     expect(all?.map((c) => [c.path, c.restorable])).toEqual(expect.arrayContaining([[copy, true], [young, false]]))
   })

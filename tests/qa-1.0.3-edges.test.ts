@@ -13,7 +13,13 @@ import { cacheFileName, createWorkspace } from '../src/modules/workspace'
 const R = join(__dirname, '..')
 const schemaFile = join(R, 'config', 'default-schema.yaml')
 const base = mkdtempSync(join(tmpdir(), 'rq-qa103-'))
-afterAll(() => rmSync(base, { recursive: true, force: true }))
+// every workspace is closed before the folder goes: Windows refuses to delete an open (memory-mapped) index file
+// (the 1.0.3 test build: EBUSY)
+const opened: { close?: () => Promise<void> | void }[] = []
+afterAll(async () => {
+  for (const ws of opened) await ws.close?.()
+  rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+})
 const quiet = { info: () => undefined, warn: () => undefined, error: () => undefined }
 const ago = (n: number): Date => new Date(Date.now() - n * 60_000)
 
@@ -28,6 +34,7 @@ async function mk(name: string, wrap?: (s: RepositoryStore) => RepositoryStore, 
   execFileSync('git', ['config', 'user.email', 't@example.com'], { cwd: root })
   const store = wrap ? wrap(raw) : raw
   const ws = createWorkspace({ store, git: createSystemGitAdapter(), openIndex: (r: string) => createSqliteIndexCache(join(base, 'cache', cacheFileName(r))), userDir: join(base, 'user-' + name), log: quiet, watchFiles: false, notify })
+  opened.push(ws)
   await ws.open(root)
   return { root, ws, repo, a, folder: repo.folder, aPath: repo.itemPath(a.id, a.document) }
 }
