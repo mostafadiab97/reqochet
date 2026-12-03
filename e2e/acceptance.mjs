@@ -238,7 +238,7 @@ async function step4Push() {
     await win.getByRole('button', { name: 'Saved ✓' }).waitFor()
     const gitbar = win.getByRole('region', { name: 'Git' })
     await gitbar.getByRole('button', { name: /^Changes/ }).click()
-    const commit = win.getByRole('complementary', { name: 'Commit' })
+    const commit = win.getByRole('region', { name: 'Commit', exact: true })
     await commit.getByLabel('Commit message').fill(`Acceptance run ${version}`)
     await commit.getByRole('button', { name: /^Commit \d+ files?$/ }).click()
     await gitbar.locator('.gitbar__notice', { hasText: 'Committed' }).waitFor()
