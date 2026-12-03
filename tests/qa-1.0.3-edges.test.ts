@@ -155,10 +155,16 @@ describe('commit with summary + details', () => {
     expect(subject).toBe('-n "quoted" مرحبا')
     expect(body).toContain('$(rm -rf x) `y`')
   })
-  it('a 100,000-character message is accepted by git', async () => {
-    const { ws, repo, a } = await mk('commit-big')
+  // 1.0.3: the test build failed here on Windows (a message on the command line breaks past ~32,000 characters); Git now
+  // reads it from a file. 200,000 characters also break Linux's 128 KB limit for one argument, so this fails everywhere
+  // if the message goes back on the command line.
+  it('a 200,000-character message is accepted by git and kept whole', async () => {
+    const { ws, repo, a, root } = await mk('commit-big')
     await repo.writeItem({ ...a, title: 'Changed' })
-    expect((await ws.commit(msg('s', 'x'.repeat(99_000)))).ok).toBe(true)
+    const body = 'x'.repeat(199_000)
+    expect((await ws.commit(msg('s', body))).ok).toBe(true)
+    const { execFileSync } = await import('node:child_process')
+    expect(execFileSync('git', ['log', '-1', '--format=%b'], { cwd: root, maxBuffer: 1e7 }).toString().trim()).toBe(body)
   })
 })
 

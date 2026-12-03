@@ -2,12 +2,28 @@
 // with exactly the credentials, SSH keys and configuration the user already has.
 // Every call passes arguments as an array (no shell), so file names and messages are never interpreted.
 import { execFile, spawn } from 'node:child_process'
-import { mkdtemp, rm, rmdir } from 'node:fs/promises'
+import { mkdtemp, rm, rmdir, writeFile } from 'node:fs/promises'
 import { removeFile } from '../safe-files'
 import { tmpdir } from 'node:os'
 import { dirname, join, normalize } from 'node:path'
 import type { GitInfo } from '../../shared/api'
 import type { CommitInfo, FileChange, GitAdapter, GitRef, GitStatus, MergeCheck, NameStatus, ReflogEntry } from './index'
+
+/**
+ * Runs `fn` with the message in a temporary file, for `git … -F <file>` (1.0.3, found by QA): a message on the command
+ * line breaks past Windows' ~32,000-character command line, so commits, commit-tree and annotated tags read it from a
+ * file — cleaned up by Git exactly as with `-m` (no editor). The folder is removed afterwards.
+ */
+async function withMessageFile<T>(message: string, fn: (file: string) => Promise<T>): Promise<T> {
+  const dir = await mkdtemp(join(tmpdir(), 'reqochet-msg-'))
+  const file = join(dir, 'MESSAGE')
+  try {
+    await writeFile(file, message, 'utf8')
+    return await fn(file)
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => undefined)
+  }
+}
 
 export const GIT_DOWNLOAD_URL = 'https://git-scm.com/downloads/win'
 
@@ -305,7 +321,7 @@ export function createSystemGitAdapter(run: CommandRunner = defaultRunner): GitA
       // out again by name (paths are literal here, so an exclude pattern cannot be used)
       const added = (await git(root, ['diff', '--cached', '--name-only', '-z', '--diff-filter=A', '--', pathspec])).split('\0').filter((f) => f.endsWith('.tmp'))
       if (added.length > 0) await git(root, ['reset', '-q', '--pathspec-from-file=-', '--pathspec-file-nul'], BULK_TIMEOUT, { input: nulList(added) })
-      await git(root, ['commit', '--quiet', '-m', message, '--only', '--', pathspec], BULK_TIMEOUT)
+      await withMessageFile(message, (file) => git(root, ['commit', '--quiet', '-F', file, '--only', '--', pathspec], BULK_TIMEOUT))
       return (await git(root, ['rev-parse', 'HEAD'])).trim()
     },
 
@@ -331,7 +347,7 @@ export function createSystemGitAdapter(run: CommandRunner = defaultRunner): GitA
       // the path list goes through standard input: no command-line limit, and a long time limit for many files
       // (after `git mv` the index already holds the change; adding the old, now empty path would fail)
       if (!alreadyStaged) await git(root, ['add', '--pathspec-from-file=-', '--pathspec-file-nul'], BULK_TIMEOUT, { input: nulList(paths) })
-      await git(root, ['commit', '--quiet', '-m', message, '--only', '--pathspec-from-file=-', '--pathspec-file-nul'], BULK_TIMEOUT, { input: nulList(paths) })
+      await withMessageFile(message, (file) => git(root, ['commit', '--quiet', '-F', file, '--only', '--pathspec-from-file=-', '--pathspec-file-nul'], BULK_TIMEOUT, { input: nulList(paths) }))
       return (await git(root, ['rev-parse', 'HEAD'])).trim()
     },
 
@@ -392,7 +408,7 @@ export function createSystemGitAdapter(run: CommandRunner = defaultRunner): GitA
           }
         }
         const finalTree = (await git(root, ['write-tree'], LOCAL_TIMEOUT, { env })).trim()
-        return (await git(root, ['commit-tree', finalTree, ...parents.flatMap((p) => ['-p', p]), '-m', message])).trim()
+        return (await withMessageFile(message, (file) => git(root, ['commit-tree', finalTree, ...parents.flatMap((p) => ['-p', p]), '-F', file]))).trim()
       } finally {
         await rm(dir, { recursive: true, force: true })
       }
@@ -515,7 +531,7 @@ export function createSystemGitAdapter(run: CommandRunner = defaultRunner): GitA
       }
     },
     async createBaseline(root, name, commit, note) {
-      await git(root, ['tag', '-a', '-m', note || name, `baseline/${name}`, commit])
+      await withMessageFile(note || name, (file) => git(root, ['tag', '-a', '-F', file, `baseline/${name}`, commit]))
     },
     async pushBaselines(root, remote, names) {
       // one by one: a name a colleague already pushed must not block the others
