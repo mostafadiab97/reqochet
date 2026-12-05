@@ -51,7 +51,7 @@ export function createGithubUpdater({ enabled, log, holdFile, updateConfigFile }
     // Release feed: GitHub Releases configured in electron-builder.yml ("publish").
     autoUpdater.autoDownload = true
     autoUpdater.autoInstallOnAppQuit = true
-    autoUpdater.logger = { info: (m) => log.info(`Updater: ${shortError(m)}`), warn: (m) => log.warn(`Updater: ${shortError(m)}`), error: () => {}, debug: () => {} }
+    autoUpdater.logger = { info: (m) => log.info(`Updater: ${shortError(m)}`), warn: (m) => log.warn(`Updater: ${shortError(m)}`), error: (m) => log.error(`Updater: ${shortError(m)}`), debug: () => {} }
     autoUpdater.on('checking-for-update', () => set({ state: 'checking' }))
     autoUpdater.on('update-not-available', () => set({ state: 'up-to-date', checkedAt: new Date().toISOString() }))
     autoUpdater.on('update-available', (info) => set({ state: 'downloading', version: info.version, percent: 0 }))
@@ -60,7 +60,7 @@ export function createGithubUpdater({ enabled, log, holdFile, updateConfigFile }
     })
     autoUpdater.on('update-downloaded', (info) => set({ state: 'ready', version: info.version }))
     autoUpdater.on('error', (e) => {
-      // one line (electron-updater's own error log is off: it repeated this with every header of the answer)
+      // one line (electron-updater's own error lines are cut to one line too: they repeated every header of the answer)
       log.error(`Update check failed: ${shortError(e)}`)
       // the releases feed failed (8 Nov 2026: GitHub answered it with 502 for hours): ask GitHub's API instead, once
       if (!triedApi) {
@@ -152,12 +152,11 @@ export function createGithubUpdater({ enabled, log, holdFile, updateConfigFile }
     start(onStatus) {
       notify = onStatus
       if (!enabled) return
+      // the interval runs in any case (CR104-10): checkNow itself skips the private feed
       if (privateFeed()) {
         log.info(`Updates: ${T.coreMsg.devToolUpdates}`)
         set({ state: 'disabled', reason: T.coreMsg.devToolUpdates })
-        return
-      }
-      void checkNow()
+      } else void checkNow()
       setInterval(() => void checkNow(), SIX_HOURS).unref()
     },
     checkNow,

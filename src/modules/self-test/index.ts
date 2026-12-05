@@ -75,7 +75,7 @@ export async function runReleaseSelfTest(deps: SelfTestDeps): Promise<ReleaseSel
       // 1.0.4: how much of the step was Git (the app's commands and the practice colleague's)
       const after = gitNow()
       const commands = after.commands - before.commands
-      const gitNote = commands > 0 ? `Git: ${commands} ${commands === 1 ? 'command' : 'commands'}, ${Math.round(after.ms - before.ms)} ms` : ''
+      const gitNote = commands > 0 ? `Git: ${commands} ${commands === 1 ? 'command' : 'commands'}, ${Math.round(after.ms - before.ms)} ms added up` : ''
       const detail = [note, gitNote].filter(Boolean).join(' · ')
       steps.push({ name, ok: true, ms: Math.round(performance.now() - t), ...(detail ? { detail } : {}) })
     } catch (e) {

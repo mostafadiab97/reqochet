@@ -2,7 +2,7 @@
 // antivirus flagged the old update-dev.bat (copies itself to %TEMP%, starts an .exe) even inside .git/objects. The
 // check next to the privacy check (CI, release, tools/public-copy.mjs) refuses them; this test holds it to that.
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
@@ -35,6 +35,7 @@ describe('no batch or PowerShell files (the owner, 3 Dec 2026)', () => {
     const r = check(repoWith('clean', { 'README.md': 'hello', 'tool.mjs': 'console.log(1)' }))
     expect(r.status).toBe(0)
     const root = join(__dirname, '..')
-    for (const f of ['.github/workflows/build.yml', '.github/workflows/release.yml', 'tools/public-copy.mjs']) expect(readFileSync(join(root, f), 'utf8')).toContain('check-no-scripts.mjs')
+    // tools/public-copy.mjs is private (not in the public copy, where this test also runs — 1.0.4-next.1)
+    for (const f of ['.github/workflows/build.yml', '.github/workflows/release.yml', 'tools/public-copy.mjs'].filter((x) => existsSync(join(root, x)))) expect(readFileSync(join(root, f), 'utf8')).toContain('check-no-scripts.mjs')
   })
 })

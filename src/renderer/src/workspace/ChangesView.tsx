@@ -70,18 +70,37 @@ function useListWidth(): { style: CSSProperties; handle: ReactElement } {
     }
   }, [width])
   const clamp = (w: number): number => Math.round(Math.max(LIST_MIN, Math.min(w, window.innerWidth * 0.6)))
+  // UI-3 (UI/UX review 1.0.4): the separator says the list's real width (also the automatic one) and its limits
+  const handleRef = useRef<HTMLDivElement | null>(null)
+  const [shownWidth, setShownWidth] = useState(LIST_AUTO)
+  useEffect(() => {
+    const measure = (): void => {
+      const w = handleRef.current?.previousElementSibling?.getBoundingClientRect().width
+      if (w) setShownWidth(Math.round(w))
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [width])
   const start = (e: React.PointerEvent<HTMLDivElement>): void => {
     e.preventDefault()
     // measured from the list's own edge (start side of the body)
-    const body = e.currentTarget.parentElement?.getBoundingClientRect()
+    const handle = e.currentTarget
+    const body = handle.parentElement?.getBoundingClientRect()
     if (!body) return
+    // CR104-06: the pointer is captured, so a release outside the window or a cancel ends the drag
+    handle.setPointerCapture(e.pointerId)
     const move = (ev: PointerEvent): void => setWidth(clamp(isRtlDocument() ? body.right - ev.clientX : ev.clientX - body.left))
-    const up = (): void => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
+    const end = (): void => {
+      handle.removeEventListener('pointermove', move)
+      handle.removeEventListener('pointerup', end)
+      handle.removeEventListener('pointercancel', end)
+      handle.removeEventListener('lostpointercapture', end)
     }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
+    handle.addEventListener('pointermove', move)
+    handle.addEventListener('pointerup', end)
+    handle.addEventListener('pointercancel', end)
+    handle.addEventListener('lostpointercapture', end)
   }
   const onKey = (e: React.KeyboardEvent<HTMLDivElement>): void => {
     const wider = isRtlDocument() ? 'ArrowLeft' : 'ArrowRight'
@@ -100,8 +119,10 @@ function useListWidth(): { style: CSSProperties; handle: ReactElement } {
       tabIndex={0}
       aria-orientation="vertical"
       aria-label={T.changesView.listWidth}
-      aria-valuenow={width ?? LIST_AUTO}
+      ref={handleRef}
+      aria-valuenow={shownWidth}
       aria-valuemin={LIST_MIN}
+      aria-valuemax={Math.round(window.innerWidth * 0.6)}
       title={T.changesView.listWidth}
       onPointerDown={start}
       onKeyDown={onKey}
@@ -308,7 +329,6 @@ export function ChangesView(props: {
       <button
         type="button"
         className="icon-btn"
-        aria-pressed={listHidden}
         aria-label={listHidden ? T.changesView.showList : T.changesView.hideList}
         title={listHidden ? T.changesView.showList : T.changesView.hideList}
         onClick={() => setListHidden(!listHidden)}
@@ -410,7 +430,8 @@ export function ChangesView(props: {
           )}
         </span>
       )}
-      <span className="toolbar__spacer" />
+      {/* UI-1 (UI/UX review 1.0.4): Export, Commit… and Close stay together at the end; only the rest wraps */}
+      <span className="changes-view__end">
       {!uncommitted && data && (
         <>
           <button type="button" className="btn" onClick={() => void exportAs('csv')} title={T.compare.exportCsvTooltip}>
@@ -429,6 +450,7 @@ export function ChangesView(props: {
       <button type="button" className="btn" onClick={props.onClose}>
         {T.changesView.close}
       </button>
+      </span>
     </div>
   )
 
@@ -703,8 +725,10 @@ export function ChangesView(props: {
         </>
       )}
     </div>
-      {commitOpen && uncommitted && git && props.onCommitResult && (
+      {/* CR104-04: kept while the view is open (only hidden), so a message typed and closed is still there */}
+      {uncommitted && git && props.onCommitResult && (
         <CommitPanel
+          open={commitOpen}
           git={git}
           blocked={props.blocked}
           onResult={props.onCommitResult}
@@ -723,14 +747,22 @@ export function ChangesView(props: {
  * The commit panel (1.0.4, the owner): opens beside the changes like the "new item" panel — summary, optional details,
  * author with "Change…", what gets committed, then Commit (and Commit and push). Esc or × closes it.
  */
-function CommitPanel(props: { git: GitState; blocked: string | null; onResult: (r: GitResult) => void; onPush?: () => void; onClose: () => void }) {
+function CommitPanel(props: { open: boolean; git: GitState; blocked: string | null; onResult: (r: GitResult) => void; onPush?: () => void; onClose: () => void }) {
+  const ref = useRef<HTMLElement | null>(null)
+  // opened: the keyboard starts in the summary
+  useEffect(() => {
+    if (props.open) ref.current?.querySelector<HTMLInputElement>('.changes__commit input')?.focus()
+  }, [props.open])
   return (
     <aside
       id="commit-panel"
+      ref={ref}
+      hidden={!props.open}
       className="editor scroll commit-panel"
       aria-label={T.changesView.commitLabel}
       onKeyDown={(e) => {
-        if (e.key === 'Escape') {
+        // CR104-05: Esc inside the "Change…" form or a confirmation is left to them
+        if (e.key === 'Escape' && !(e.target as HTMLElement).closest('.changes__identity, .changes__undo')) {
           e.stopPropagation()
           props.onClose()
         }

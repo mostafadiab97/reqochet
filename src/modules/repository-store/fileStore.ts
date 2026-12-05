@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { documentOfPath, isKeptCopyPath, KEPT_COPY_PATTERN, type KeptCopy } from '../../shared/domain'
-import { mkdir, readdir, readFile, lstat, stat, writeFile, rmdir } from 'node:fs/promises'
+import { mkdir, open as openFile, readdir, readFile, lstat, stat, writeFile, rmdir } from 'node:fs/promises'
+import { constants } from 'node:fs'
 import { basename, dirname, isAbsolute, join } from 'node:path'
 import { generateId, ITEM_FILE_EXTENSION, parseItemFile, serializeItem, type FieldValue, type Item } from '../items'
 import { isMap, isSeq, parseDocument, type YAMLMap, type YAMLSeq } from 'yaml'
@@ -361,8 +362,21 @@ export function createFileRepositoryStore(defaultSchemaFile: string): Repository
 
       async readItemFile(path, opts) {
         try {
-          const listed = opts?.listed?.path === path ? opts.listed : undefined
-          const info = listed ? { isFile: () => true, size: listed.size } : await lstat(join(folder, path))
+          if (opts?.listed?.path === path) {
+            // 1.0.4: a file the listing just checked is opened once — not following a link (QA-104-01: a file swapped
+            // for a link after the listing; Windows has no such flag, and links there need extra rights) — and its
+            // size is taken from the open file
+            const handle = await openFile(join(folder, path), constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
+            try {
+              const info = await handle.stat()
+              if (!info.isFile()) return { ok: false, error: T.coreMsg.notPlainFile }
+              if (info.size > MAX_ITEM_FILE_BYTES) return { ok: false, error: T.coreMsg.fileTooLarge(MAX_ITEM_FILE_BYTES / 1_000_000) }
+              return parseItemFile(await handle.readFile('utf8'), opts?.allKeysAsFields ? ALL_KEYS : fieldIds)
+            } finally {
+              await handle.close()
+            }
+          }
+          const info = await lstat(join(folder, path))
           if (!info.isFile()) return { ok: false, error: T.coreMsg.notPlainFile }
           if (info.size > MAX_ITEM_FILE_BYTES) return { ok: false, error: T.coreMsg.fileTooLarge(MAX_ITEM_FILE_BYTES / 1_000_000) }
           return parseItemFile(await readFile(join(folder, path), 'utf8'), opts?.allKeysAsFields ? ALL_KEYS : fieldIds)

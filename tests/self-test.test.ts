@@ -30,7 +30,7 @@ describe('release self-test', { timeout: 240_000 }, () => {
     expect(r.ok).toBe(true)
     expect(r.steps.length).toBeGreaterThan(12)
     // 1.0.4: the Git steps say how much of their time was Git
-    expect(r.steps.find((s) => s.name.startsWith('Commit and push'))?.detail).toMatch(/Git: \d+ commands, \d+ ms/)
+    expect(r.steps.find((s) => s.name.startsWith('Commit and push'))?.detail).toMatch(/Git: \d+ commands, \d+ ms added up/)
   })
 
   it('reports a failing step and marks the later ones as not run', async () => {

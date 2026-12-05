@@ -3983,16 +3983,18 @@ div.cell-contents {
   grid-template-columns: minmax(0, 1fr);
 }
 .changes-view__splitter {
-  inline-size: 6px;
+  /* UI-2 (UI/UX review 1.0.4): a wider grip with a faint line at rest, so it shows it can be dragged */
+  inline-size: calc(var(--rm-space-sm) + var(--rm-shape-border-width));
   cursor: col-resize;
-  background: transparent;
+  background: linear-gradient(to right, transparent calc(50% - var(--rm-shape-border-width) / 2), var(--rm-color-border) 0, var(--rm-color-border) calc(50% + var(--rm-shape-border-width) / 2), transparent 0);
 }
 .changes-view__splitter:hover,
 .changes-view__splitter:focus-visible {
   background: var(--rm-color-focus);
 }
 .compare__files {
-  border-inline-end: var(--rm-shape-border-width) solid var(--rm-color-border);
+  /* the line between list and changes is the splitter's (1.0.4) */
+  border-inline-end: 0;
 }
 .compare__file {
   font: inherit;
@@ -5516,4 +5518,15 @@ select:not([multiple]) {
 }
 .changes__commit-meta {
   margin: 0;
+}
+.changes-view__end {
+  display: flex;
+  align-items: center;
+  gap: var(--rm-space-sm);
+  margin-inline-start: auto;
+}
+.results__row--baseline th,
+.results__row--baseline td {
+  color: var(--rm-color-text-muted);
+  font-style: italic;
 }

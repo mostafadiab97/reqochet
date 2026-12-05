@@ -48,7 +48,19 @@ class Reader {
     return this.s.slice(start, this.i)
   }
 
+  depth = 0
+
   value(): Val {
+    // SEC-104-06: no deeper nesting than a real PDF has (Chromium's are a few levels)
+    if (++this.depth > 200) throw new Error('PDF: nested too deeply')
+    try {
+      return this.valueAt()
+    } finally {
+      this.depth--
+    }
+  }
+
+  private valueAt(): Val {
     this.ws()
     const s = this.s
     const c = s[this.i]
@@ -159,7 +171,8 @@ export function parsePdf(bytes: Uint8Array): ParsedPdf {
     if (first === 'trailer') break
     r.ws()
     const count = Number(r.token())
-    if (!/^\d+$/.test(first) || !Number.isInteger(count)) throw new Error('PDF: broken cross-reference table')
+    // SEC-104-06: a count the file cannot hold is refused before the loop
+    if (!/^\d+$/.test(first) || !Number.isInteger(count) || count < 0 || r.i + count * 20 > s.length) throw new Error('PDF: broken cross-reference table')
     r.ws()
     for (let k = 0; k < count; k++) {
       const line = s.slice(r.i, r.i + 20)
@@ -200,6 +213,10 @@ export function parsePdf(bytes: Uint8Array): ParsedPdf {
       if (s[p] === '\n') p++
       const length = lengthOf(value.v.get('/Length'))
       if (!Number.isInteger(length) || length < 0 || p + length > buf.length) throw new Error(`PDF: bad stream length in object ${n}`)
+      // CR104-03: the stream must end where its length says (otherwise the slower pdf-lib join takes over)
+      let e = p + length
+      while (e < s.length && (s[e] === '\r' || s[e] === '\n' || s[e] === ' ')) e++
+      if (!s.startsWith('endstream', e)) throw new Error(`PDF: stream of object ${n} does not end where its length says`)
       objects.set(n, { value, stream: buf.subarray(p, p + length) })
     } else objects.set(n, { value })
   }
@@ -208,9 +225,12 @@ export function parsePdf(bytes: Uint8Array): ParsedPdf {
   const pagesRef = catalog?.k === 'dict' ? catalog.v.get('/Pages') : undefined
   if (pagesRef?.k !== 'ref') throw new Error('PDF: no page tree')
   const pages: number[] = []
+  const seen = new Set<number>()
   const walk = (n: number, depth: number): void => {
     const node = objects.get(n)?.value
-    if (node?.k !== 'dict' || depth > 64) throw new Error('PDF: broken page tree')
+    // SEC-104-06: each node once (a tree whose kids repeat would take exponential work)
+    if (node?.k !== 'dict' || depth > 64 || seen.has(n)) throw new Error('PDF: broken page tree')
+    seen.add(n)
     const type = node.v.get('/Type')
     if (type?.k === 'raw' && type.s === '/Page') pages.push(n)
     else {
@@ -222,6 +242,20 @@ export function parsePdf(bytes: Uint8Array): ParsedPdf {
   walk(pagesRef.n, 0)
   const infoRef = trailer.v.get('/Info')
   return { objects, root: rootRef.n, pages, pagesRoot: pagesRef.n, info: infoRef?.k === 'ref' ? infoRef.n : undefined }
+}
+
+/** The height of a page (its MediaBox, inherited if need be), or null when it cannot be read (CR104-02). */
+export function pageHeight(bytes: Uint8Array, index = 0): number | null {
+  try {
+    const pdf = parsePdf(bytes)
+    const page = pdf.pages[index] === undefined ? undefined : pdf.objects.get(pdf.pages[index])?.value
+    const box = page?.k === 'dict' ? inherited(page.v, '/MediaBox', pdf.objects) : undefined
+    const top = box?.k === 'arr' ? num(box.v[3]) : undefined
+    const bottom = box?.k === 'arr' ? num(box.v[1]) : undefined
+    return top !== undefined && bottom !== undefined ? top - bottom : null
+  } catch {
+    return null
+  }
 }
 
 /** "/REQ#2D1" → "REQ-1": a name as text (#xx is a byte). */
@@ -274,6 +308,19 @@ function serialize(v: Val, map: (n: number) => number | undefined): string {
       return `${out}>>`
     }
   }
+}
+
+/** A page attribute, from the page or (PDF's inheritance) from the nearest page-tree node above it that has it. */
+function inherited(page: Dict, key: string, objects: Map<number, PdfObject>): Val | undefined {
+  let node: Dict | undefined = page
+  for (let k = 0; node && k < 64; k++) {
+    const v = node.get(key)
+    if (v) return v
+    const parent: Val | undefined = node.get('/Parent')
+    const p: Val | undefined = parent?.k === 'ref' ? objects.get(parent.n)?.value : undefined
+    node = p?.k === 'dict' ? p.v : undefined
+  }
+  return undefined
 }
 
 /** Collects the objects `v` refers to, directly or through other objects. */
@@ -337,7 +384,7 @@ export function joinPdfParts(printed: readonly Uint8Array[], parts: readonly str
     // only what the pieces use (fonts, graphics states) is copied from the sheet
     const used = new Set<number>()
     for (const f of forms) {
-      const res = f.page.get('/Resources')
+      const res = inherited(f.page, '/Resources', sheet.objects)
       if (res) reachable(res, sheet.objects, used)
     }
     const map = new Map<number, number>()
@@ -372,7 +419,7 @@ export function joinPdfParts(printed: readonly Uint8Array[], parts: readonly str
         )
       }
       const [l, b, r, t] = f.box
-      const res = f.page.get('/Resources')
+      const res = inherited(f.page, '/Resources', sheet.objects)
       w.object(
         f.ref,
         `<</Type /XObject\n/Subtype /Form\n/BBox [${l} ${b} ${r} ${t}]\n/Matrix [1 0 0 1 ${-l} ${-b}]\n${res ? `/Resources ${serialize(res, m)}\n` : ''}${filter}/Length ${data.byteLength}>>`,
@@ -450,14 +497,15 @@ export function joinPdfParts(printed: readonly Uint8Array[], parts: readonly str
     const out = new Map(page)
     const contents = page.get('/Contents')
     const stamp = next++
-    const box = page.get('/MediaBox')
+    const box = inherited(page, '/MediaBox', objects)
     const width = box?.k === 'arr' ? (num(box.v[2]) ?? 595.92) - (num(box.v[0]) ?? 0) : 595.92
     const body = Buffer.from(footerOf(index, width), 'latin1')
     w.object(stamp, `<</Length ${body.byteLength}>>`, body)
     // -n-2 marks an object number of the joined file (not of the part)
     const own = (n: number): Val => ({ k: 'ref', n: -n - 2 })
     out.set('/Contents', { k: 'arr', v: [own(qOpen), ...(contents?.k === 'arr' ? contents.v : contents ? [contents] : []), own(stamp)] })
-    const resVal = page.get('/Resources')
+    // CR104-01: resources may be inherited from the page tree; then they are looked up there
+    const resVal = inherited(page, '/Resources', objects)
     const res = resVal?.k === 'ref' ? objects.get(resVal.n)?.value : resVal
     const resDict: Dict = res?.k === 'dict' ? new Map(res.v) : new Map()
     const xo = resDict.get('/XObject')

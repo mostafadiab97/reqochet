@@ -120,7 +120,7 @@ await scenario('E2E fixes', async (ctx) => {
   // 1.0.4 (the owner): one bar on top; Commit… opens a panel beside the changes like the "new item" panel
   const bar = view.getByRole('toolbar', { name: 'Changes tools' })
   check((await bar.getByLabel('Show', { exact: true }).count()) === 1 && (await bar.getByRole('button', { name: 'Discard all changes' }).count()) === 1 && (await bar.getByRole('button', { name: 'Close changes' }).count()) === 1 && (await bar.getByRole('searchbox').count()) === 1, 'one bar: Show, filters, Discard all, Commit…, Close')
-  check((await win.getByRole('complementary', { name: 'Commit' }).count()) === 0 && (await view.getByLabel('Commit message').count()) === 0, 'no commit box on the page until Commit… is pressed')
+  check(!(await win.getByRole('complementary', { name: 'Commit' }).isVisible()) && !(await view.getByLabel('Commit message').isVisible()), 'no commit box on the page until Commit… is pressed')
   await bar.getByRole('button', { name: 'Commit…' }).click()
   const panel = win.getByRole('complementary', { name: 'Commit', exact: true })
   await panel.getByLabel('Commit message').waitFor()
@@ -130,9 +130,16 @@ await scenario('E2E fixes', async (ctx) => {
   const listBox = await view.locator('.compare__file', { hasText: editedId }).boundingBox()
   check(panelBox !== null && listBox !== null && panelBox.x > listBox.x + listBox.width, 'the panel sits beside the changes')
   await t.shot('changes-commit-panel')
+  await panel.getByLabel('Commit message').fill('Kept while closed')
   await panel.press('Escape')
-  await panel.waitFor({ state: 'detached' })
+  await panel.waitFor({ state: 'hidden' })
   check(await bar.getByRole('button', { name: 'Commit…' }).evaluate((el) => el === document.activeElement), 'Esc closes the panel; the focus goes back to Commit…')
+  // CR104-04 (code review 1.0.4): closing the panel keeps what was typed
+  await bar.getByRole('button', { name: 'Commit…' }).click()
+  check((await panel.getByLabel('Commit message').inputValue()) === 'Kept while closed', 'the commit message is still there after closing and opening the panel')
+  await panel.getByLabel('Commit message').fill('')
+  await panel.press('Escape')
+  await panel.waitFor({ state: 'hidden' })
   // the list: resizable (remembered) and can be hidden completely
   const handle = view.getByRole('separator', { name: 'Width of the list of changed items' })
   await handle.focus()

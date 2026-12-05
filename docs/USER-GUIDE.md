@@ -88,9 +88,9 @@ On the start screen:
 1. Click **Changes** in the top bar: every requirement you changed is listed, field by field, old and new side by side.
    When it says **+ settings**, the project settings changed too (item types, fields, link types, coverage rules in
    `schema.yaml`); they are committed together with the requirements.
-2. At the top of the Changes view, write a one-line summary ("Add door lock requirements") and click **Commit**
-   beside it. **Add details** opens a second box for a longer explanation.
-3. Click **Push**: your colleagues get the change with **Pull**. (Or use **▾ → Commit and push** next to Commit.)
+2. Click **Commit…** in the Changes view's bar. A panel opens at the side: write a one-line summary ("Add door lock
+   requirements"), optionally details below it, and click **Commit**.
+3. Click **Push**: your colleagues get the change with **Pull**. (Or use **Commit and push** in the panel.)
 
 A new project with no remote shows **Publish to a Git host…** instead of Pull and Push: create an empty repository on
 GitHub, GitLab, Azure DevOps or Bitbucket (no README), paste its address and click **Publish**. Which hosts work:
@@ -262,10 +262,14 @@ sit at the top next to **Close changes**.
 
 - Take back one part with **↶** (a field, the text, one link), one item with **Discard this item's changes**, chosen
   items with **Discard N chosen**, or everything with **Discard all changes**.
-- **Commit (1.0.3):** the box at the top — a one-line summary and **Commit N files** beside it (or **▾ → Commit and
-  push**); **Add details** for a longer explanation (it becomes the body of the commit message; Ctrl+Enter commits from
-  there too). Only the `requirements/` folder is committed — never your code. **Author: …** shows the name Git writes
-  into your commits; **Change…** sets it for this repository only.
+- **One bar at the top (1.0.4):** what to show, the **Added / Changed / Deleted** filters, **Links** (the changed links
+  instead of the items), the filter box, **All** / **Discard…**, **Commit…** and **Close changes**. The button at the
+  start of the bar hides or shows the list of changed items; drag the line beside the list (or use ← → on it) to make
+  it wider. Both are remembered.
+- **Commit… (1.0.4):** opens a panel at the side, like a new item: a one-line summary, optional details (they become
+  the body of the commit message; Ctrl+Enter commits from there too), **Author: …** with **Change…** (sets it for this
+  repository only), then **Commit N files** or **Commit N files and push**. Esc or × closes it; what you typed stays.
+  Only the `requirements/` folder is committed — never your code.
 
 ### Push
 

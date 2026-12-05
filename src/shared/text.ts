@@ -854,7 +854,6 @@ const en = {
     author: (name: string) => `Author: ${name}`,
     changeIdentity: 'Change…',
     changeIdentityHint: 'The name and e-mail address Git writes into your commits in this repository. Your other repositories keep their own settings.',
-    moreCommit: 'More ways to commit',
     // files, not items: settings and other files count too, and the list shows both numbers
     commitAndPush: (count: number) => `Commit ${count} file${s(count)} and push`,
     label: 'Changes',
@@ -876,7 +875,6 @@ const en = {
     messageFirst: 'Write a message first: what changed and why.',
     messagePlaceholder: 'What changed and why, e.g. “Tighten temperature accuracy after customer review”',
     summaryPlaceholder: 'What changed, in one line',
-    addDetails: 'Add details',
     details: 'Details (optional)',
     detailsPlaceholder: 'Why, and anything a reviewer should know',
     as: (name: string, email: string) => `As ${name} <${email}>`,

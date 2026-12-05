@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSessionState } from '../lib/sessionState'
 import { withActivity } from '../lib/activity'
 import type { DataSelfTestResult } from '../../../shared/api'
@@ -15,13 +15,13 @@ export function dataTestReport(r: DataSelfTestResult, app: string): string {
 }
 
 /** The rows of the results table (name, value, note) — the table and "Copy results" show the same. */
-function resultRows(r: DataSelfTestResult): [string, string, string][] {
+function resultRows(r: DataSelfTestResult): [string, string, string, boolean?][] {
   const tx = T.settings.dataTest
   const perFile = (ms: number, files: number): string => (files > 0 && Number.isFinite(ms) ? `(${tx.perFile(ms / files)})` : '')
   return [
     [tx.writing(r.items), seconds(r.writeMs), perFile(r.writeMs, r.items)],
     // 1.0.4: the same disk without reqochet's checks — shows whether the time goes to the PC or to reqochet
-    ...(r.plainFiles && r.plainWriteMs !== undefined ? [[tx.plainWrite(r.plainFiles), seconds(r.plainWriteMs), perFile(r.plainWriteMs, r.plainFiles)] as [string, string, string]] : []),
+    ...(r.plainFiles && r.plainWriteMs !== undefined ? [[tx.plainWrite(r.plainFiles), seconds(r.plainWriteMs), perFile(r.plainWriteMs, r.plainFiles), true] as [string, string, string, boolean]] : []),
     [tx.firstIndex, seconds(r.firstIndexMs), ''],
     [tx.reopen, seconds(r.resyncMs), ''],
     ...r.queries.map((q): [string, string, string] => [tx.query(q.name), `${q.ms} ms`, tx.matches(q.total)])
@@ -41,7 +41,11 @@ export function SelfTestCard() {
   const [copied, setCopied] = useState<'no' | 'yes' | 'failed'>('no')
   const [state, setState] = useSessionState<{ kind: 'idle' } | { kind: 'running'; size: number } | { kind: 'done'; r: DataSelfTestResult } | { kind: 'failed'; message: string }>('selfTest.data', IDLE)
 
+  // UI-7 (UI/UX review 1.0.4): the "Copied" timer is cleared on a new copy, a new run and when the page closes
+  const timer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(timer.current), [])
   const run = async (): Promise<void> => {
+    window.clearTimeout(timer.current)
     setCopied('no')
     setState({ kind: 'running', size })
     try {
@@ -59,7 +63,8 @@ export function SelfTestCard() {
     } catch {
       setCopied('failed')
     }
-    window.setTimeout(() => setCopied('no'), 4000)
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => setCopied('no'), 4000)
   }
 
   return (
@@ -97,8 +102,9 @@ export function SelfTestCard() {
           <summary>{T.settings.dataTest.results}</summary>
           <table className="results">
             <tbody>
-              {resultRows(state.r).map(([name, value, note]) => (
-                <tr key={name}>
+              {/* UI-9: the comparison row reads as a baseline, not as one more measurement */}
+              {resultRows(state.r).map(([name, value, note, baseline]) => (
+                <tr key={name} className={baseline ? 'results__row--baseline' : undefined}>
                   <th scope="row">{name}</th>
                   <td>
                     {value} {note && <span className="muted-inline">{note}</span>}

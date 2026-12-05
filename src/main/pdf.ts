@@ -4,7 +4,7 @@ import { mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { T } from '../shared/text'
-import { type Footer, joinPdfParts } from './pdfJoin'
+import { type Footer, joinPdfParts, pageHeight } from './pdfJoin'
 
 /** Chromium's print margins (inches), the same for every part, so the joined pages line up. */
 const MARGINS = { top: 0.6, bottom: 0.7, left: 0.6, right: 0.6 }
@@ -166,8 +166,8 @@ async function printFooterSheet(dir: string): Promise<Footer> {
       `[...document.querySelectorAll('span')].map((s) => { const r = s.getBoundingClientRect(), d = s.parentElement.getBoundingClientRect(); return [r.left - d.left, r.top - d.top, r.width, r.height] })`
     )) as [number, number, number, number][]
     const pdf = await withTimeout(sheet.webContents.printToPDF({ pageSize: 'A4', printBackground: false, displayHeaderFooter: false, margins: { top: 0, bottom: 0, left: 0, right: 0 } }))
-    // A4 as Chromium prints it (842.88 pt high); boxes in points from the bottom-left corner, as PDF counts
-    const H = 842.88
+    // the sheet's own page height (CR104-02; Chromium's A4 is 842.88 pt); boxes in points from the bottom-left corner
+    const H = pageHeight(pdf) ?? 842.88
     return {
       sheet: pdf,
       boxes: boxes.map(([x, y, w, h]) => (w > 0 ? [x * PT, H - (y + h) * PT, (x + w) * PT, H - y * PT] : null)),

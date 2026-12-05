@@ -67,3 +67,5 @@ the Arabic reviewer proposes additions or corrections, the builder updates this 
 | starting text (template) | النص الابتدائي | |
 | writing hints | تلميحات الكتابة | |
 | sentence pattern | نمط | EARS: عند / ما دامت / إذا حدثت / في حال توفّر |
+| plain file (data self-test comparison) | ملف عادي | written without reqochet's checks |
+| antivirus | مضاد الفيروسات | |

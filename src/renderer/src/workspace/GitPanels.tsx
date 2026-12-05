@@ -370,7 +370,7 @@ export function CommitTools(props: { state: GitState; blockedReason: string | nu
             >
               <label className="field">
                 <span className="field__label">{T.changesPanel.message}</span>
-                <input className="input" value={summary} autoFocus placeholder={T.changesPanel.summaryPlaceholder} onChange={(e) => setSummary(e.target.value)} />
+                <input className="input" value={summary} placeholder={T.changesPanel.summaryPlaceholder} onChange={(e) => setSummary(e.target.value)} />
               </label>
               <label className="field">
                 <span className="field__label">{T.changesPanel.details}</span>
@@ -406,7 +406,7 @@ export function CommitTools(props: { state: GitState; blockedReason: string | nu
               </p>
               {props.note && <p className="muted-inline changes__commit-note">{props.note}</p>}
               <span className="actions">
-                <button type="submit" className="btn btn--primary" disabled={locked || !summary.trim()} title={blockedReason ?? (summary.trim() ? undefined : T.changesPanel.messageFirst)}>
+                <button type="submit" className="btn btn--primary" disabled={locked || !summary.trim()} aria-describedby={summary.trim() ? undefined : 'commit-why'} title={blockedReason ?? (summary.trim() ? undefined : T.changesPanel.messageFirst)}>
                   {busy ? T.changesPanel.committing : T.changesPanel.commit(state.changes.length)}
                 </button>
                 {props.onPush && state.hasRemote && (
@@ -414,6 +414,7 @@ export function CommitTools(props: { state: GitState; blockedReason: string | nu
                     type="button"
                     className="btn"
                     disabled={locked || !summary.trim()}
+                    aria-describedby={summary.trim() ? undefined : 'commit-why'}
                     title={blockedReason ?? (summary.trim() ? undefined : T.changesPanel.messageFirst)}
                     onClick={() => {
                       const push = props.onPush
@@ -428,6 +429,12 @@ export function CommitTools(props: { state: GitState; blockedReason: string | nu
                   </button>
                 )}
               </span>
+              {/* UI-6 (UI/UX review 1.0.4): why the buttons are off, in words */}
+              {!summary.trim() && (
+                <p id="commit-why" className="muted-inline changes__commit-note">
+                  {T.changesPanel.messageFirst}
+                </p>
+              )}
               {blockedReason && <p className="muted-inline">{blockedReason}</p>}
             </form>
           )

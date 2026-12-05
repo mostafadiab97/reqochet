@@ -103,3 +103,33 @@ describe('joinPdfParts (1.0.4)', () => {
     expect(String(joined.getPage(0).node.get(PDFName.of('RqTest')))).toBe(String(tricky))
   })
 })
+
+describe('joinPdfParts — review 1.0.4', () => {
+  it('CR104-01: a page whose resources come from the page tree keeps them when the footer is stamped', async () => {
+    const doc = await PDFDocument.create()
+    const font = await doc.embedFont(StandardFonts.Helvetica)
+    const page = doc.addPage([595.92, 842.88])
+    page.drawText('inherited', { x: 50, y: 700, font, size: 12 })
+    // move the page's resources up to its parent page-tree node
+    const res = page.node.get(PDFName.of('Resources'))
+    doc.catalog.Pages().set(PDFName.of('Resources'), res!)
+    page.node.delete(PDFName.of('Resources'))
+    doc.catalog.set(PDFName.of('Dests'), doc.context.obj({}))
+    const bytes = await doc.save({ useObjectStreams: false })
+    const boxes = Array.from({ length: 13 }, (): [number, number, number, number] => [0, 830, 20, 842])
+    const joined = await PDFDocument.load(joinPdfParts([bytes], [''], { footer: { sheet: await footerSheet(), boxes, rtl: false, y: 21 } }).pdf)
+    const keys = joined.getPage(0).node.Resources()?.keys().map(String) ?? []
+    expect(keys).toContain('/Font')
+    expect(keys).toContain('/XObject')
+  })
+
+  it('SEC-104-06 / CR104-03: deep nesting, impossible table sizes and wrong stream lengths are refused (pdf-lib takes over)', () => {
+    const deep = `%PDF-1.4\n1 0 obj\n${'['.repeat(5000)}\nendobj\nxref\n0 2\n0000000000 65535 f \n0000000009 00000 n \ntrailer\n<</Size 2 /Root 1 0 R>>\nstartxref\n${9 + 13 + 5000 + 8}\n%%EOF`
+    expect(() => parsePdf(new TextEncoder().encode(deep))).toThrow(/PDF:/)
+    const huge = `%PDF-1.4\nxref\n0 900000000\ntrailer\n<<>>\nstartxref\n9\n%%EOF`
+    expect(() => parsePdf(new TextEncoder().encode(huge))).toThrow(/cross-reference/)
+    const body = '1 0 obj\n<</Length 3>>\nstream\nabcdef\nendstream\nendobj\n'
+    const bad = `%PDF-1.4\n${body}xref\n0 2\n0000000000 65535 f \n0000000009 00000 n \ntrailer\n<</Size 2 /Root 1 0 R>>\nstartxref\n${9 + body.length}\n%%EOF`
+    expect(() => parsePdf(new TextEncoder().encode(bad))).toThrow(/length/)
+  })
+})

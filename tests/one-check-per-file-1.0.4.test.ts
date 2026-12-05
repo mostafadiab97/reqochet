@@ -35,7 +35,8 @@ describe('one check per listed file (1.0.4)', () => {
     // over 5 MB by the listing's size: not read
     expect(byPath.get(repo.itemPath(b!.id))).toMatchObject({ ok: false })
     const all = await repo.loadAll()
-    expect(all.items.map((i) => i.id)).toEqual([a!.id])
+    // on Windows no link is made (it needs extra rights): c stays a normal item there
+    expect(all.items.map((i) => i.id).sort()).toEqual((process.platform !== 'win32' ? [a!.id] : [a!.id, c!.id]).sort())
   })
 
   it('an entry for another path is ignored: that file is checked as before', async () => {
