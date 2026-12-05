@@ -73,6 +73,9 @@ export type UpdateStatus =
 export interface DataSelfTestResult {
   items: number
   writeMs: number
+  /** 1.0.4: plain files written without checks on the same disk, for comparison (absent in older results). */
+  plainFiles?: number
+  plainWriteMs?: number
   firstIndexMs: number
   resyncMs: number
   slowestQueryMs: number

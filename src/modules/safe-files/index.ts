@@ -3,7 +3,7 @@
 // (write to a temporary file, then rename it over the target) and so that the short locks Windows often
 // puts on files (antivirus scanners, the search indexer, OneDrive, an editor) do not make an operation fail.
 import { randomBytes } from 'node:crypto'
-import { mkdir, open, rename, rm } from 'node:fs/promises'
+import { mkdir, open, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 
 /** Error codes Windows returns while another program briefly holds a file. */
@@ -51,12 +51,17 @@ export async function writeFileAtomic(file: string, content: string | Uint8Array
   if (options.mkdir) await mkdir(dirname(file), { recursive: true })
   const tmp = `${file}.${randomBytes(4).toString('hex')}.tmp`
   try {
-    const handle = await open(tmp, 'w')
-    try {
-      await (typeof content === 'string' ? handle.writeFile(content, 'utf8') : handle.writeFile(content))
-      if (options.flush !== false) await handle.sync()
-    } finally {
-      await handle.close()
+    if (options.flush === false) {
+      // 1.0.4: without a flush exactly 1.0.1's write (the owner's PC wrote 10,000 items in 7 s with it)
+      await (typeof content === 'string' ? writeFile(tmp, content, 'utf8') : writeFile(tmp, content))
+    } else {
+      const handle = await open(tmp, 'w')
+      try {
+        await (typeof content === 'string' ? handle.writeFile(content, 'utf8') : handle.writeFile(content))
+        await handle.sync()
+      } finally {
+        await handle.close()
+      }
     }
   } catch (e) {
     await rm(tmp, { force: true }).catch(() => {})

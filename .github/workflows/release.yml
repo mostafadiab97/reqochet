@@ -37,6 +37,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           node tools/check-privacy.mjs .
+          node tools/check-no-scripts.mjs .
           # the secrets scanner: downloaded with gh (signed in with this run's token, so no anonymous rate limit), retried;
           # a failed download stops the step with a clear message (8 Nov 2026: curl got an answer that was not a zip)
           for attempt in 1 2 3; do

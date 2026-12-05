@@ -1,7 +1,7 @@
 // COMPOSITION ROOT — the single place where modules are created and connected.
 // To swap a module for another implementation, change its line here; nothing else needs to know.
 import { dirname, join } from 'node:path'
-import { createSystemGitAdapter, type GitAdapter } from '../modules/git-adapter'
+import { createSystemGitAdapter, gitTimeSoFar, type GitAdapter } from '../modules/git-adapter'
 import { createSqliteIndexCache } from '../modules/index-cache'
 import { createFileLogger, type Logger } from '../modules/logger'
 import { createFileRepositoryStore, type RepositoryStore } from '../modules/repository-store'
@@ -57,6 +57,7 @@ export function createServices(paths: Paths, version = '0.0.0', notify?: (messag
     releaseSelfTest: () =>
       runReleaseSelfTest({
         version,
+        gitTime: gitTimeSoFar,
         gitVersion: async () => {
           const g = await git.getGitInfo()
           return g.installed ? g.version : null

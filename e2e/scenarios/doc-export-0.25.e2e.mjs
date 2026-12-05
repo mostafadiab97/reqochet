@@ -57,8 +57,8 @@ await scenario('E2E document export', async (ctx) => {
   // 1.0.3: the log says where a PDF export's time went (the owner's PC took ~65 s for 10,005 entries)
   const logs = readdirSync(t.userData, { recursive: true }).filter((f) => String(f).endsWith('.log'))
   const logText = logs.map((f) => readFileSync(join(t.userData, String(f)), 'utf8')).join('\n')
-  const timing = /PDF: window \d+ ms, write HTML .* load \d+ ms, print .* total \d+ ms/.exec(logText)?.[0]
-  check(Boolean(timing) && /Export pdf: built in \d+ ms/.test(logText), `the log times each PDF phase (${timing ?? `no line in ${logs.length} log files`})`)
+  const timing = /PDF: window \(\d+\) \d+ ms, write HTML .* load and print \d+ ms, page-number sheet \d+ ms, join with page numbers \(\d+ pages, [\d.]+ MB PDF\) \d+ ms.* total \d+ ms/.exec(logText)?.[0]
+  check(Boolean(timing) && /Export pdf: built in \d+ ms/.test(logText), `the log times each PDF phase and the fast join was used (${timing ?? `no line in ${logs.length} log files`})`)
 
   console.log('Web page: one file with the items')
   await more(win, 'Export…')

@@ -113,6 +113,13 @@ const SHAPES = {
       <path d="m7 4 5 5 5-5" />
     </>
   ),
+  // 1.0.4: hide or show the Changes view's list of changed items
+  sidebar: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M9 4v16" />
+    </>
+  ),
   filter: (
     <>
       <path d="M3 6h18" />

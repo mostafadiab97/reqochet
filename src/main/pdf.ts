@@ -4,9 +4,12 @@ import { mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { T } from '../shared/text'
+import { type Footer, joinPdfParts } from './pdfJoin'
 
 /** Chromium's print margins (inches), the same for every part, so the joined pages line up. */
 const MARGINS = { top: 0.6, bottom: 0.7, left: 0.6, right: 0.6 }
+/** Hidden windows printing parts at the same time (1.0.4; more did not help on 4 cores — tools/print-parts.mjs). */
+const PRINT_WINDOWS = 3
 /** CSS pixels to PDF points (96 → 72 per inch). */
 const PT = 0.75
 
@@ -30,12 +33,16 @@ export async function htmlToPdf(parts: readonly string[], report?: (line: string
     mark = now
   }
   const dir = await mkdtemp(join(tmpdir(), 'reqochet-pdf-'))
-  const win = new BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true, contextIsolation: true, nodeIntegration: false } })
-  try {
+  // 1.0.4: parts print in a few hidden windows at once (each window's page is laid out in its own process)
+  const windows = Array.from({ length: Math.max(1, Math.min(PRINT_WINDOWS, parts.length)) }, () => {
+    const win = new BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true, contextIsolation: true, nodeIntegration: false } })
     // nothing may navigate or open windows from here; links in the PDF stay links
     win.webContents.on('will-navigate', (e) => e.preventDefault())
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-    phase('window')
+    return win
+  })
+  try {
+    phase(`window (${windows.length})`)
     const files: string[] = []
     for (const [k, html] of parts.entries()) {
       const file = join(dir, `part-${k}.html`)
@@ -43,32 +50,46 @@ export async function htmlToPdf(parts: readonly string[], report?: (line: string
       files.push(file)
     }
     phase(`write HTML (${(parts.reduce((n, h) => n + Buffer.byteLength(h), 0) / 1e6).toFixed(1)} MB, ${parts.length} parts)`)
-    const printed: Uint8Array[] = []
-    let loadMs = 0
-    for (const file of files) {
-      const t = performance.now()
-      await withTimeout(win.loadFile(file))
-      loadMs += performance.now() - t
-      printed.push(await withTimeout(win.webContents.printToPDF({ pageSize: 'A4', printBackground: true, displayHeaderFooter: false, margins: MARGINS })))
-    }
-    mark += loadMs
-    phases.push(`load ${Math.round(loadMs)} ms`)
-    phase(`print`)
-    const doc = await joinParts(printed, parts)
+    const printed: Uint8Array[] = new Array<Uint8Array>(files.length)
+    let next = 0
+    await Promise.all(
+      windows.map(async (win) => {
+        while (next < files.length) {
+          const k = next++
+          await withTimeout(win.loadFile(files[k]!))
+          printed[k] = await withTimeout(win.webContents.printToPDF({ pageSize: 'A4', printBackground: true, displayHeaderFooter: false, margins: MARGINS }))
+        }
+      })
+    )
+    phase('load and print')
     // CR103-08: one Chromium print took its title and language from the page; the joined PDF gets them the same way
     const first = parts[0] ?? ''
-    const title = /<title>([^<]*)<\/title>/.exec(first)?.[1]
+    const titleText = /<title>([^<]*)<\/title>/.exec(first)?.[1]
+    const title = titleText ? unescapeHtml(titleText) : undefined
     const lang = /<html lang="([^"]+)"/.exec(first)?.[1]
-    if (title) doc.setTitle(unescapeHtml(title), { showInWindowTitleBar: true })
-    if (lang) doc.setLanguage(lang)
-    phase(`join (${doc.getPageCount()} pages)`)
-    await stampPageNumbers(doc, dir)
-    phase('page numbers')
-    const pdf = await doc.save({ useObjectStreams: false })
-    phase(`save (${(pdf.byteLength / 1e6).toFixed(1)} MB PDF)`)
+    const footer = await printFooterSheet(dir)
+    phase('page-number sheet')
+    let pdf: Uint8Array
+    try {
+      // 1.0.4: joined byte by byte (the owner's PC: pdf-lib's join 6 s + save 25 s for 4,411 pages)
+      const joined = joinPdfParts(printed, parts, { title, lang, footer })
+      pdf = joined.pdf
+      phase(`join with page numbers (${joined.pages} pages, ${(pdf.byteLength / 1e6).toFixed(1)} MB PDF)`)
+    } catch (e) {
+      // a PDF this joiner does not know (another Chromium): the slower pdf-lib join, as in 1.0.3
+      phases.push(`fast join not possible (${(e as Error).message})`)
+      const doc = await joinParts(printed, parts)
+      if (title) doc.setTitle(title, { showInWindowTitleBar: true })
+      if (lang) doc.setLanguage(lang)
+      phase(`join (${doc.getPageCount()} pages)`)
+      await stampPageNumbers(doc, footer)
+      phase('page numbers')
+      pdf = await doc.save({ useObjectStreams: false })
+      phase(`save (${(pdf.byteLength / 1e6).toFixed(1)} MB PDF)`)
+    }
     return pdf
   } finally {
-    if (!win.isDestroyed()) win.destroy()
+    for (const win of windows) if (!win.isDestroyed()) win.destroy()
     await rm(dir, { recursive: true, force: true }).catch(() => undefined)
     phase('clean up')
     report?.(`PDF: ${phases.join(', ')}; total ${Math.round(performance.now() - start)} ms`)
@@ -118,9 +139,9 @@ async function joinParts(printed: readonly Uint8Array[], parts: readonly string[
 /**
  * The footer "Page 3 of 120" on every page, in the user's language. Chromium prints its words and the digits 0–9 once
  * (so the font, Arabic shaping and right-to-left order are its own); each page's footer is put together from those
- * pieces, centred in the bottom margin.
+ * pieces, centred in the bottom margin (`joinPdfParts`, or `stampPageNumbers` when the fast join is not possible).
  */
-async function stampPageNumbers(doc: PDFDocument, dir: string): Promise<void> {
+async function printFooterSheet(dir: string): Promise<Footer> {
   // eslint-disable-next-line no-control-regex -- the two markers split the translated words
   const [before = '', between = '', after = ''] = T.docExport.pageOf('\u0001', '\u0002').split(/\u0001|\u0002/)
   const pieces = [before, between, after, ...'0123456789']
@@ -144,31 +165,43 @@ async function stampPageNumbers(doc: PDFDocument, dir: string): Promise<void> {
     const boxes = (await sheet.webContents.executeJavaScript(
       `[...document.querySelectorAll('span')].map((s) => { const r = s.getBoundingClientRect(), d = s.parentElement.getBoundingClientRect(); return [r.left - d.left, r.top - d.top, r.width, r.height] })`
     )) as [number, number, number, number][]
-    const sheetPdf = await PDFDocument.load(await withTimeout(sheet.webContents.printToPDF({ pageSize: 'A4', printBackground: false, displayHeaderFooter: false, margins: { top: 0, bottom: 0, left: 0, right: 0 } })))
-    const glyphs = await Promise.all(
-      boxes.map(([x, y, w, h], k) => {
-        const page = k < sheetPdf.getPageCount() ? sheetPdf.getPage(k) : null
-        if (!page || w <= 0) return Promise.resolve(null)
-        const H = page.getHeight()
-        return doc.embedPage(page, { left: x * PT, right: (x + w) * PT, top: H - y * PT, bottom: H - (y + h) * PT })
-      })
-    )
-    const number = (n: number) => [...String(n)].map((d) => glyphs[3 + Number(d)] ?? null)
-    const total = doc.getPageCount()
-    for (const [i, p] of doc.getPages().entries()) {
-      const logical = [glyphs[0] ?? null, ...number(i + 1), glyphs[1] ?? null, ...number(total), glyphs[2] ?? null]
-      // right-to-left: the words go from the right, the digits of each number still left to right
-      const visual = rtl ? [glyphs[2] ?? null, ...number(total), glyphs[1] ?? null, ...number(i + 1), glyphs[0] ?? null] : logical
-      const shown = visual.filter((g): g is NonNullable<typeof g> => g !== null)
-      let x = (p.getWidth() - shown.reduce((w, g) => w + g.width, 0)) / 2
-      const y = (MARGINS.bottom * 72) / 2 - 4
-      for (const g of shown) {
-        p.drawPage(g, { x, y })
-        x += g.width
-      }
+    const pdf = await withTimeout(sheet.webContents.printToPDF({ pageSize: 'A4', printBackground: false, displayHeaderFooter: false, margins: { top: 0, bottom: 0, left: 0, right: 0 } }))
+    // A4 as Chromium prints it (842.88 pt high); boxes in points from the bottom-left corner, as PDF counts
+    const H = 842.88
+    return {
+      sheet: pdf,
+      boxes: boxes.map(([x, y, w, h]) => (w > 0 ? [x * PT, H - (y + h) * PT, (x + w) * PT, H - y * PT] : null)),
+      rtl,
+      y: (MARGINS.bottom * 72) / 2 - 4
     }
   } finally {
     if (!sheet.isDestroyed()) sheet.destroy()
+  }
+}
+
+/** The footer with pdf-lib (1.0.3's way): only when the fast join cannot read a part. */
+async function stampPageNumbers(doc: PDFDocument, footer: Footer): Promise<void> {
+  const sheetPdf = await PDFDocument.load(footer.sheet)
+  const glyphs = await Promise.all(
+    footer.boxes.map((box, k) => {
+      const page = k < sheetPdf.getPageCount() ? sheetPdf.getPage(k) : null
+      if (!page || !box) return Promise.resolve(null)
+      const [left, bottom, right, top] = box
+      return doc.embedPage(page, { left, bottom, right, top })
+    })
+  )
+  const number = (n: number) => [...String(n)].map((d) => glyphs[3 + Number(d)] ?? null)
+  const total = doc.getPageCount()
+  for (const [i, p] of doc.getPages().entries()) {
+    const logical = [glyphs[0] ?? null, ...number(i + 1), glyphs[1] ?? null, ...number(total), glyphs[2] ?? null]
+    // right-to-left: the words go from the right, the digits of each number still left to right
+    const visual = footer.rtl ? [glyphs[2] ?? null, ...number(total), glyphs[1] ?? null, ...number(i + 1), glyphs[0] ?? null] : logical
+    const shown = visual.filter((g): g is NonNullable<typeof g> => g !== null)
+    let x = (p.getWidth() - shown.reduce((w, g) => w + g.width, 0)) / 2
+    for (const g of shown) {
+      p.drawPage(g, { x, y: footer.y })
+      x += g.width
+    }
   }
 }
 

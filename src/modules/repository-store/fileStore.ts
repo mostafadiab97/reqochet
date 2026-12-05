@@ -361,7 +361,8 @@ export function createFileRepositoryStore(defaultSchemaFile: string): Repository
 
       async readItemFile(path, opts) {
         try {
-          const info = await lstat(join(folder, path))
+          const listed = opts?.listed?.path === path ? opts.listed : undefined
+          const info = listed ? { isFile: () => true, size: listed.size } : await lstat(join(folder, path))
           if (!info.isFile()) return { ok: false, error: T.coreMsg.notPlainFile }
           if (info.size > MAX_ITEM_FILE_BYTES) return { ok: false, error: T.coreMsg.fileTooLarge(MAX_ITEM_FILE_BYTES / 1_000_000) }
           return parseItemFile(await readFile(join(folder, path), 'utf8'), opts?.allKeysAsFields ? ALL_KEYS : fieldIds)
@@ -395,7 +396,7 @@ export function createFileRepositoryStore(defaultSchemaFile: string): Repository
 
       async loadAll(): Promise<LoadResult> {
         const files = await repo.listItemFiles()
-        const results = await mapLimit(files, READ_CONCURRENCY, (f) => repo.readItemFile(f.path))
+        const results = await mapLimit(files, READ_CONCURRENCY, (f) => repo.readItemFile(f.path, { listed: f }))
         const items: Item[] = []
         const fileProblems: LoadResult['fileProblems'] = []
         const fileNameIds = new Map<Item, string>()

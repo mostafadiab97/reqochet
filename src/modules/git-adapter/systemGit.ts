@@ -132,7 +132,19 @@ export function readBlobs(root: string, oids: string[], timeoutMs = 120_000): Pr
   })
 }
 
-const defaultRunner: CommandRunner = (file, args, options = {}) =>
+/** Every Git command this process ran and their time together (1.0.4: the release self-test shows it per step). */
+const gitTime = { commands: 0, ms: 0 }
+export const gitTimeSoFar = (): { commands: number; ms: number } => ({ ...gitTime })
+
+const defaultRunner: CommandRunner = (file, args, options = {}) => {
+  const started = performance.now()
+  gitTime.commands++
+  return timedRun(file, args, options).finally(() => {
+    gitTime.ms += performance.now() - started
+  })
+}
+
+const timedRun: CommandRunner = (file, args, options = {}) =>
   new Promise((resolve, reject) => {
     const child = execFile(
       file,

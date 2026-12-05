@@ -21,6 +21,8 @@ export interface SelfTestDeps {
   version: string
   /** Installed Git version, or null. */
   gitVersion(): Promise<string | null>
+  /** Git commands the app ran so far and their time together (1.0.4: shown per step). */
+  gitTime?: () => { commands: number; ms: number }
 }
 
 class StepFailed extends Error {}
@@ -29,14 +31,19 @@ const expect = (cond: unknown, message: string): void => {
 }
 
 /** Runs git with arguments (no shell), isolated from the user's own hooks and signing settings. */
+const ownGit = { commands: 0, ms: 0 }
 function git(cwd: string, args: string[]): Promise<string> {
-  return new Promise((resolve, reject) => {
+  const started = performance.now()
+  ownGit.commands++
+  return new Promise<string>((resolve, reject) => {
     execFile(
       'git',
       ['-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=', ...args],
       { cwd, windowsHide: true, timeout: 60_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } },
       (err, stdout, stderr) => (err ? reject(new Error(`git ${args[0]}: ${stderr || err.message}`)) : resolve(stdout))
     )
+  }).finally(() => {
+    ownGit.ms += performance.now() - started
   })
 }
 
@@ -52,15 +59,25 @@ export async function runReleaseSelfTest(deps: SelfTestDeps): Promise<ReleaseSel
   let ws: WorkspaceService | null = null
   let failed = false
 
+  const gitNow = (): { commands: number; ms: number } => {
+    const app = deps.gitTime?.() ?? { commands: 0, ms: 0 }
+    return { commands: app.commands + ownGit.commands, ms: app.ms + ownGit.ms }
+  }
   const step = async (name: string, fn: () => Promise<string | void>): Promise<void> => {
     if (failed) {
       steps.push({ name, ok: false, ms: 0, detail: 'Not run (an earlier step failed)' })
       return
     }
     const t = performance.now()
+    const before = gitNow()
     try {
       const note = await fn()
-      steps.push({ name, ok: true, ms: Math.round(performance.now() - t), ...(note ? { detail: note } : {}) })
+      // 1.0.4: how much of the step was Git (the app's commands and the practice colleague's)
+      const after = gitNow()
+      const commands = after.commands - before.commands
+      const gitNote = commands > 0 ? `Git: ${commands} ${commands === 1 ? 'command' : 'commands'}, ${Math.round(after.ms - before.ms)} ms` : ''
+      const detail = [note, gitNote].filter(Boolean).join(' · ')
+      steps.push({ name, ok: true, ms: Math.round(performance.now() - t), ...(detail ? { detail } : {}) })
     } catch (e) {
       failed = true
       steps.push({ name, ok: false, ms: Math.round(performance.now() - t), detail: (e as Error).message })

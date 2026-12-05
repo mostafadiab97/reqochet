@@ -192,3 +192,16 @@ export async function readCapped(res: Response, cap: number): Promise<Uint8Array
   }
   return out
 }
+
+/** One short line for the log: the first line of the message, never the response headers electron-updater adds (1.0.4). */
+export const shortError = (e: unknown): string => {
+  const text = e instanceof Error ? e.message : String(e)
+  const line = text.split(/\r?\n/)[0] ?? ''
+  return line.length > 200 ? `${line.slice(0, 200)}…` : line
+}
+
+/**
+ * The development tool's releases live in the private repository, which answers every update check with 404 (the owner
+ * updates it with tools/update-dev.mjs). Its checks are skipped (1.0.4: every start logged a huge 404 with all headers).
+ */
+export const isPrivateDevFeed = (repo: string): boolean => repo.toLowerCase() === 'claude_workspace'

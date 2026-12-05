@@ -63,7 +63,11 @@ export interface RequirementsRepo {
    * Reads one item file. `allKeysAsFields`: every header key with a simple value goes to `fields`, whether or not
    * the schema defines it (the index stores them all, so adding or removing a field needs no re-index).
    */
-  readItemFile(path: string, opts?: { allKeysAsFields?: boolean }): Promise<{ ok: true; item: Item } | { ok: false; error: string }>
+  /**
+   * `listed`: the file's entry from `listItemFiles` just before — it was checked there (a plain file, its size), so it is
+   * not checked again (1.0.4: one check per file instead of two; on Windows each check opens the file).
+   */
+  readItemFile(path: string, opts?: { allKeysAsFields?: boolean; listed?: ItemFileInfo }): Promise<{ ok: true; item: Item } | { ok: false; error: string }>
   /** One item file by its path, with the revision a later write is checked against; null when it does not exist. */
   readItemAt(path: string): Promise<{ ok: true; item: Item; revision: string } | { ok: false; error: string; revision: string } | null>
   /** Path of an item's file relative to the requirements folder — where it really is (see OpenOptions.locate). */

@@ -296,18 +296,10 @@ export function CommitTools(props: { state: GitState; blockedReason: string | nu
   // message is "summary", a blank line, then the details (Git's usual form)
   const [summary, setSummary] = useState('')
   const [details, setDetails] = useState('')
-  const [withDetails, setWithDetails] = useState(false)
-  // CH-1 (UI/UX review 1.0.3): the button that opened the details box is gone, so the focus moves into the box
-  const detailsRef = useRef<HTMLTextAreaElement>(null)
-  const openDetails = (): void => {
-    setWithDetails(true)
-    requestAnimationFrame(() => detailsRef.current?.focus())
-  }
   const message = details.trim() ? `${summary.trim()}\n\n${details.trim()}` : summary.trim()
   const setMessage = (m: string): void => {
     setSummary(m)
     setDetails('')
-    setWithDetails(false)
   }
   const [busy, setBusy] = useState(false)
   const [confirm, setConfirm] = useState<string | null>(null)
@@ -315,7 +307,6 @@ export function CommitTools(props: { state: GitState; blockedReason: string | nu
   const [email, setEmail] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [changingIdentity, setChangingIdentity] = useState(false)
-  const [menu, setMenu] = useState(false)
   const needsIdentity = !state.identity.name || !state.identity.email || changingIdentity
 
   const run = async (op: () => Promise<GitResult>, after?: (r: GitResult) => void): Promise<void> => {
@@ -368,109 +359,75 @@ export function CommitTools(props: { state: GitState; blockedReason: string | nu
           </form>
         ) : (
           state.changes.length > 0 && (
+            // 1.0.4 (the owner): the commit panel, like the "new item" panel — summary, optional details, author, the
+            // note, then the buttons (the commit message is "summary", a blank line, then the details: Git's usual form)
             <form
               className="changes__commit"
               onSubmit={(e) => {
                 e.preventDefault()
                 void run(() => window.reqochet.commit(message), (r) => r.ok && setMessage(''))
               }}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') setMenu(false)
-              }}
             >
-              <div className="changes__commit-row">
-                <label className="field changes__summary">
-                  <span className="field__label">{T.changesPanel.message}</span>
-                  <input className="input" value={summary} placeholder={T.changesPanel.summaryPlaceholder} onChange={(e) => setSummary(e.target.value)} />
-                </label>
-                <span className="split">
-                  <button type="submit" className="btn btn--primary split__main" disabled={locked || !summary.trim()} title={blockedReason ?? (summary.trim() ? undefined : T.changesPanel.messageFirst)}>
-                    {busy ? T.changesPanel.committing : T.changesPanel.commit(state.changes.length)}
-                  </button>
-                  {props.onPush && state.hasRemote && (
-                    <button
-                      type="button"
-                      className="btn btn--primary split__toggle"
-                      aria-haspopup="menu"
-                      aria-expanded={menu}
-                      aria-label={T.changesPanel.moreCommit}
-                      title={T.changesPanel.moreCommit}
-                      disabled={locked || !summary.trim()}
-                      onClick={() => setMenu((m) => !m)}
-                    >
-                      <Icon name="chevronDown" size={14} />
-                    </button>
-                  )}
-                  {menu && props.onPush && summary.trim() !== '' && !locked && (
-                    <span className="split__menu" role="menu">
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className="split__item"
-                        onClick={() => {
-                          setMenu(false)
-                          const push = props.onPush
-                          void run(() => window.reqochet.commit(message), (r) => {
-                            if (!r.ok) return
-                            setMessage('')
-                            push?.()
-                          })
-                        }}
-                      >
-                        {T.changesPanel.commitAndPush(state.changes.length)}
-                      </button>
-                    </span>
-                  )}
-                </span>
-              </div>
-              {withDetails && (
-                <label className="field">
-                  <span className="field__label">{T.changesPanel.details}</span>
-                  <textarea
-                    ref={detailsRef}
-                    className="input textarea"
-                    rows={3}
-                    value={details}
-                    placeholder={T.changesPanel.detailsPlaceholder}
-                    onChange={(e) => setDetails(e.target.value)}
-                    // CH-2: left empty, the box closes again (the "Add details" button comes back)
-                    onBlur={() => {
-                      if (!details.trim()) setWithDetails(false)
-                    }}
-                    // CH-5: Ctrl+Enter commits from the details box too (Enter in the summary already does)
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-                        e.preventDefault()
-                        e.currentTarget.form?.requestSubmit()
-                      }
-                    }}
-                  />
-                </label>
-              )}
-              {/* one line under the summary: details on demand, who commits, what gets committed */}
-              <div className="changes__commit-meta">
-                {!withDetails && (
-                  <button type="button" className="link-btn" onClick={openDetails}>
-                    {T.changesPanel.addDetails}
-                  </button>
-                )}
-                {/* the name only (the address in the tooltip), and a way to change it right here */}
-                <span className="muted-inline">
-                  <span title={state.identity.email ?? undefined}>{T.changesPanel.author(state.identity.name ?? '')}</span>{' '}
+              <label className="field">
+                <span className="field__label">{T.changesPanel.message}</span>
+                <input className="input" value={summary} autoFocus placeholder={T.changesPanel.summaryPlaceholder} onChange={(e) => setSummary(e.target.value)} />
+              </label>
+              <label className="field">
+                <span className="field__label">{T.changesPanel.details}</span>
+                <textarea
+                  className="input textarea"
+                  rows={5}
+                  value={details}
+                  placeholder={T.changesPanel.detailsPlaceholder}
+                  onChange={(e) => setDetails(e.target.value)}
+                  // CH-5: Ctrl+Enter commits from the details box too (Enter in the summary already does)
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                      e.preventDefault()
+                      e.currentTarget.form?.requestSubmit()
+                    }
+                  }}
+                />
+              </label>
+              {/* who commits (the address in the tooltip), and a way to change it right here */}
+              <p className="changes__commit-meta muted-inline">
+                <span title={state.identity.email ?? undefined}>{T.changesPanel.author(state.identity.name ?? '')}</span>{' '}
+                <button
+                  type="button"
+                  className="link-btn"
+                  onClick={() => {
+                    setName(state.identity.name ?? '')
+                    setEmail(state.identity.email ?? '')
+                    setChangingIdentity(true)
+                  }}
+                >
+                  {T.changesPanel.changeIdentity}
+                </button>
+              </p>
+              {props.note && <p className="muted-inline changes__commit-note">{props.note}</p>}
+              <span className="actions">
+                <button type="submit" className="btn btn--primary" disabled={locked || !summary.trim()} title={blockedReason ?? (summary.trim() ? undefined : T.changesPanel.messageFirst)}>
+                  {busy ? T.changesPanel.committing : T.changesPanel.commit(state.changes.length)}
+                </button>
+                {props.onPush && state.hasRemote && (
                   <button
                     type="button"
-                    className="link-btn"
+                    className="btn"
+                    disabled={locked || !summary.trim()}
+                    title={blockedReason ?? (summary.trim() ? undefined : T.changesPanel.messageFirst)}
                     onClick={() => {
-                      setName(state.identity.name ?? '')
-                      setEmail(state.identity.email ?? '')
-                      setChangingIdentity(true)
+                      const push = props.onPush
+                      void run(() => window.reqochet.commit(message), (r) => {
+                        if (!r.ok) return
+                        setMessage('')
+                        push?.()
+                      })
                     }}
                   >
-                    {T.changesPanel.changeIdentity}
+                    {T.changesPanel.commitAndPush(state.changes.length)}
                   </button>
-                </span>
-                {props.note && <span className="muted-inline">{props.note}</span>}
-              </div>
+                )}
+              </span>
               {blockedReason && <p className="muted-inline">{blockedReason}</p>}
             </form>
           )

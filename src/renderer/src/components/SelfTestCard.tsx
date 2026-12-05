@@ -11,14 +11,21 @@ const seconds = (ms: number): string => (Number.isFinite(ms) ? `${(ms / 1000).to
 
 /** The whole results table as text, for "Copy results" (the owner, 3 Dec 2026), like the release self-test's report. */
 export function dataTestReport(r: DataSelfTestResult, app: string): string {
+  return [T.settings.dataTest.reportTitle(app, r.items), ...resultRows(r).map(([name, value, note]) => `${name}: ${value}${note ? ` ${note}` : ''}`)].join('\n')
+}
+
+/** The rows of the results table (name, value, note) — the table and "Copy results" show the same. */
+function resultRows(r: DataSelfTestResult): [string, string, string][] {
   const tx = T.settings.dataTest
+  const perFile = (ms: number, files: number): string => (files > 0 && Number.isFinite(ms) ? `(${tx.perFile(ms / files)})` : '')
   return [
-    tx.reportTitle(app, r.items),
-    `${tx.writing(r.items)}: ${seconds(r.writeMs)}`,
-    `${tx.firstIndex}: ${seconds(r.firstIndexMs)}`,
-    `${tx.reopen}: ${seconds(r.resyncMs)}`,
-    ...r.queries.map((q) => `${tx.query(q.name)}: ${q.ms} ms ${tx.matches(q.total)}`)
-  ].join('\n')
+    [tx.writing(r.items), seconds(r.writeMs), perFile(r.writeMs, r.items)],
+    // 1.0.4: the same disk without reqochet's checks — shows whether the time goes to the PC or to reqochet
+    ...(r.plainFiles && r.plainWriteMs !== undefined ? [[tx.plainWrite(r.plainFiles), seconds(r.plainWriteMs), perFile(r.plainWriteMs, r.plainFiles)] as [string, string, string]] : []),
+    [tx.firstIndex, seconds(r.firstIndexMs), ''],
+    [tx.reopen, seconds(r.resyncMs), ''],
+    ...r.queries.map((q): [string, string, string] => [tx.query(q.name), `${q.ms} ms`, tx.matches(q.total)])
+  ]
 }
 
 /**
@@ -73,44 +80,34 @@ export function SelfTestCard() {
         <button type="button" className="btn btn--primary" onClick={() => void run()} disabled={state.kind === 'running'}>
           {state.kind === 'running' ? T.settings.dataTest.running(state.size) : T.settings.dataTest.run}
         </button>
-      </div>
-
-      {state.kind === 'failed' && <p className="error-text">{T.settings.dataTest.failed(state.message)}</p>}
-      {state.kind === 'done' && (
-        <table className="results">
-          <tbody>
-            <tr>
-              <th scope="row">{T.settings.dataTest.writing(state.r.items)}</th>
-              <td>{seconds(state.r.writeMs)}</td>
-            </tr>
-            <tr>
-              <th scope="row">{T.settings.dataTest.firstIndex}</th>
-              <td>{seconds(state.r.firstIndexMs)}</td>
-            </tr>
-            <tr>
-              <th scope="row">{T.settings.dataTest.reopen}</th>
-              <td>{seconds(state.r.resyncMs)}</td>
-            </tr>
-            {state.r.queries.map((q) => (
-              <tr key={q.name}>
-                <th scope="row">{T.settings.dataTest.query(q.name)}</th>
-                <td>
-                  {q.ms} ms <span className="muted-inline">{T.settings.dataTest.matches(q.total)}</span>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      {state.kind === 'done' && (
-        <div className="actions selftest__copy">
+        {state.kind === 'done' && (
           <button type="button" className="btn" onClick={() => void copy(state.r)}>
             {copied === 'yes' ? T.common.copied : T.settings.dataTest.copyResults}
           </button>
-          <span role="status" className={copied === 'failed' ? 'error-text' : 'sr-only'}>
-            {copied === 'yes' ? T.common.copied : copied === 'failed' ? T.common.copyFailed : ''}
-          </span>
-        </div>
+        )}
+        <span role="status" className={copied === 'failed' ? 'error-text' : 'sr-only'}>
+          {copied === 'yes' ? T.common.copied : copied === 'failed' ? T.common.copyFailed : ''}
+        </span>
+      </div>
+
+      {state.kind === 'failed' && <p className="error-text">{T.settings.dataTest.failed(state.message)}</p>}
+      {/* 1.0.4 (the owner): results fold away like the release self-test's; Copy results sits next to Run */}
+      {state.kind === 'done' && (
+        <details className="results-fold">
+          <summary>{T.settings.dataTest.results}</summary>
+          <table className="results">
+            <tbody>
+              {resultRows(state.r).map(([name, value, note]) => (
+                <tr key={name}>
+                  <th scope="row">{name}</th>
+                  <td>
+                    {value} {note && <span className="muted-inline">{note}</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </details>
       )}
     </section>
   )

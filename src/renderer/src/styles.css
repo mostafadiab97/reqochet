@@ -1746,43 +1746,6 @@ code {
 
 /* 1.0.3 (the owner, 3 Dec 2026): the commit box above the list of changes — no side panel, the comparison gets the
    full width; one summary line with the Commit button beside it, details only when asked for */
-.changes-view__commit {
-  display: flex;
-  flex-direction: column;
-  gap: var(--rm-space-xs);
-  padding: var(--rm-space-sm) var(--rm-space-md);
-  border: var(--rm-shape-border-width) solid var(--rm-color-border);
-  border-radius: var(--rm-shape-radius-medium);
-  background: var(--rm-color-surface);
-}
-
-.changes-view__commit .commit-tools {
-  gap: var(--rm-space-sm);
-}
-
-/* in the box the message form needs no divider above it */
-.changes-view__commit .changes__commit:not(:first-child) {
-  padding-top: 0;
-  border-top: 0;
-}
-
-.changes__commit-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--rm-space-sm);
-  inline-size: 100%;
-}
-
-.changes__commit .changes__summary {
-  flex: 1 1 16rem;
-  inline-size: auto;
-}
-
-.changes__commit-row .split {
-  align-self: flex-end;
-}
-
 .changes__commit-meta {
   display: flex;
   flex-wrap: wrap;
@@ -4011,8 +3974,22 @@ div.cell-contents {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(220px, 30%) 1fr;
-  gap: var(--rm-space-md);
+  /* 1.0.4: the list's width is dragged (remembered); the line between list and changes is the handle */
+  grid-template-columns: var(--rm-changes-list-width, minmax(220px, 30%)) auto minmax(0, 1fr);
+  gap: var(--rm-space-sm);
+}
+/* the list hidden (the button at the start of the bar): the changes take the whole width */
+.compare__body--no-list {
+  grid-template-columns: minmax(0, 1fr);
+}
+.changes-view__splitter {
+  inline-size: 6px;
+  cursor: col-resize;
+  background: transparent;
+}
+.changes-view__splitter:hover,
+.changes-view__splitter:focus-visible {
+  background: var(--rm-color-focus);
 }
 .compare__files {
   border-inline-end: var(--rm-shape-border-width) solid var(--rm-color-border);
@@ -5506,7 +5483,37 @@ select:not([multiple]) {
   margin: 0;
 }
 
-/* UX-9 (UI/UX review 1.0.3): "Copy results" not glued to the table above it */
-.selftest__copy {
-  margin-block-start: var(--rm-space-sm);
+/* 1.0.4 (the owner): the Changes view — one bar on top, the commit panel beside it like the "new item" panel */
+.changes-view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.changes-view > .compare {
+  min-inline-size: 0;
+}
+.changes-view__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--rm-space-sm);
+}
+.changes-view__bar .compare__chips {
+  display: inline-flex;
+}
+.commit-panel__title {
+  margin: 0;
+  font-size: var(--rm-font-size-large);
+}
+.commit-panel__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rm-space-md);
+  padding: var(--rm-space-md) var(--rm-space-lg);
+}
+.changes__commit-note {
+  margin: 0;
+}
+.changes__commit-meta {
+  margin: 0;
 }

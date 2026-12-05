@@ -326,7 +326,7 @@ export function createSqliteIndexCache(dbFile: string, options: SqliteIndexOptio
     // workers kept the process busy without a break for 1.8 s at 10,000 items (PW21-02)
     const parsed: { f: (typeof changed)[number]; r: Awaited<ReturnType<RequirementsRepo['readItemFile']>> }[] = []
     for (let k = 0; k < changed.length; k += SYNC_CHUNK) {
-      parsed.push(...(await mapLimit(changed.slice(k, k + SYNC_CHUNK), 64, async (f) => ({ f, r: await repo.readItemFile(f.path, { allKeysAsFields: true }) }))))
+      parsed.push(...(await mapLimit(changed.slice(k, k + SYNC_CHUNK), 64, async (f) => ({ f, r: await repo.readItemFile(f.path, { allKeysAsFields: true, listed: f }) }))))
       if (k + SYNC_CHUNK < changed.length) await new Promise((r) => setImmediate(r))
     }
 

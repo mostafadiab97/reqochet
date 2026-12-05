@@ -11,7 +11,7 @@ const store = createFileRepositoryStore(join(__dirname, '..', 'config', 'default
 const PERF = process.env['PERF'] === '1' || process.env['PERF'] === 'all'
 const PERF_ALL = process.env['PERF'] === 'all'
 
-/** Limits are generous (slow CI disks, virus scanners); typical values are 5–20× lower. */
+/** Limits are generous (slow CI disks, virus scanners); typical values are 5–20× lower. The write limit is relative (below). */
 const LIMITS = {
   1_000: { firstIndexMs: 15_000, resyncMs: 2_000, queryMs: 100 },
   10_000: { firstIndexMs: 60_000, resyncMs: 5_000, queryMs: 150 },
@@ -24,7 +24,7 @@ describe('data layer performance', () => {
     run(`${count.toLocaleString('en')} items: indexing and typical queries stay within limits`, { timeout: 600_000 }, async () => {
       const r = await runDataBenchmark(store, count)
       console.log(
-        `[perf] ${count} items — write ${r.writeMs} ms, first index ${r.firstIndexMs} ms, re-open ${r.resyncMs} ms, ` +
+        `[perf] ${count} items — write ${r.writeMs} ms (plain files: ${r.plainFiles} in ${r.plainWriteMs} ms), first index ${r.firstIndexMs} ms, re-open ${r.resyncMs} ms, ` +
           `slowest query ${r.slowestQueryMs} ms\n` +
           r.queries.map((q) => `        ${q.name}: ${q.ms} ms (${q.total} matches)`).join('\n')
       )
@@ -32,6 +32,11 @@ describe('data layer performance', () => {
       expect(r.firstIndexMs).toBeLessThan(LIMITS[count].firstIndexMs)
       expect(r.resyncMs).toBeLessThan(LIMITS[count].resyncMs)
       expect(r.slowestQueryMs).toBeLessThan(LIMITS[count].queryMs)
+      // 1.0.4 (the owner: write speed back to 1.0.1): an item file may cost a few plain file writes on the same disk
+      // (read for the conflict check, folder check, text), never a flush per file (~7 ms on Windows) or worse
+      const perItem = r.writeMs / count
+      const perPlain = r.plainWriteMs / r.plainFiles
+      expect(perItem, `item ${perItem.toFixed(2)} ms/file vs plain ${perPlain.toFixed(2)} ms/file`).toBeLessThan(4 * perPlain + 1.5)
     })
   }
 })

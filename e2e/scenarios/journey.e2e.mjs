@@ -158,9 +158,17 @@ await scenario('E2E journey', async (ctx) => {
   check(!/^parent:/m.test(fileOf('Comfortable temperature')), 'drop below the rows: back to the top level')
   // drop on the upper edge of a row: placed before it
   const target = await rowOf(infoId).boundingBox()
-  await rowOf(stkId).dragTo(rowOf(infoId), { targetPosition: { x: 300, y: 3 } })
-  await win.waitForTimeout(600)
-  const top = await win.locator('.table__row[aria-level="1"] .table__text').allTextContents()
+  // 1.0.4: waited for the new order (up to 5 s) and tried once more if nothing moved — a fixed 600 ms failed under load
+  const topRows = () => win.locator('.table__row[aria-level="1"] .table__text').allTextContents()
+  let top = []
+  for (let attempt = 0; attempt < 2 && top[0] !== 'Comfortable temperature'; attempt++) {
+    await rowOf(stkId).dragTo(rowOf(infoId), { targetPosition: { x: 300, y: 3 } })
+    for (let k = 0; k < 50; k++) {
+      top = await topRows()
+      if (top[0] === 'Comfortable temperature') break
+      await win.waitForTimeout(100)
+    }
+  }
   check(target !== null && top[0] === 'Comfortable temperature' && top[1] === 'Chapter 1 — Heating', 'drop on the upper edge: placed before that row')
 
   console.log('Step 3 — filter the table and open an item')
@@ -361,7 +369,12 @@ await scenario('E2E journey', async (ctx) => {
   check((await gitbar.locator('.gitbar__branch').textContent()).includes('main'), 'Git bar shows the branch')
   check((await gitbar.textContent()).includes('not pushed yet'), '…and that it is not on the remote yet')
   const changesView = win.getByRole('region', { name: 'Changes', exact: true })
-  const changes = win.getByRole('region', { name: 'Commit', exact: true })
+  // 1.0.4 (the owner): Commit… in the bar opens the commit panel beside the changes
+  const changes = win.getByRole('complementary', { name: 'Commit', exact: true })
+  const openCommit = async () => {
+    if (!(await changes.isVisible())) await changesView.getByRole('button', { name: 'Commit…' }).click()
+    await changes.getByLabel('Commit message').waitFor()
+  }
   const openChanges = async () => {
     if (!(await changesView.isVisible())) await gitbar.getByRole('button', { name: /^Changes/ }).click()
     await changesView.getByLabel('Show', { exact: true }).waitFor()
@@ -380,9 +393,10 @@ await scenario('E2E journey', async (ctx) => {
   await win.emulateMedia({ colorScheme: 'dark' })
   await shot('10-changes-view-dark')
   await win.emulateMedia({ colorScheme: 'light' })
+  await openCommit()
+  await shot('10-commit-panel')
   await changes.getByLabel('Commit message').fill('First requirements for the thermostat')
-  // 1.0.3: a one-line summary and, when wanted, details — one commit message (summary, blank line, details)
-  await changes.getByRole('button', { name: 'Add details' }).click()
+  // a one-line summary and optional details — one commit message (summary, blank line, details)
   await changes.getByLabel('Details (optional)').fill('Agreed in the kick-off meeting.')
   await changes.getByRole('button', { name: /^Commit \d+ files?$/ }).click()
   await gitbar.locator('.gitbar__notice', { hasText: 'Committed' }).waitFor()
@@ -439,6 +453,7 @@ await scenario('E2E journey', async (ctx) => {
   await save()
   check(await gitbar.getByRole('button', { name: 'Pull' }).isEnabled(), 'Pull is available again after saving')
   await openChanges()
+  await openCommit()
   await changes.getByLabel('Commit message').fill('Alice renames the need')
   await changes.getByRole('button', { name: /^Commit 1 file$/ }).click()
   await gitbar.locator('.gitbar__notice', { hasText: 'Committed' }).waitFor()
@@ -541,7 +556,7 @@ await scenario('E2E journey', async (ctx) => {
   check((await detail.locator('.diff__row', { hasText: 'Status' }).textContent()).includes('Review'), 'detail: Status Draft → Review')
   check((await detail.locator('.diff__revert').count()) === 0, 'no ↶ arrows outside uncommitted changes (read-only)')
   check((await detail.textContent()).includes('Text, Status'), 'the change says what changed: Text, Status')
-  check((await win.getByRole('region', { name: 'Commit', exact: true }).count()) === 0 && (await compare.getByRole('button', { name: 'Export CSV' }).count()) === 1, 'D-19c: no side panel; Export at the top')
+  check((await compare.getByRole('button', { name: 'Commit…' }).count()) === 0 && (await compare.getByRole('button', { name: 'Export CSV' }).count()) === 1, 'D-19c: no Commit for compared versions; Export in the bar')
   await shot('13-compare')
 
   // whole history: first commit → working folder, with links
@@ -553,8 +568,9 @@ await scenario('E2E journey', async (ctx) => {
   await win.waitForTimeout(300)
   const all = await changedItems.locator('.compare__file').count()
   check(all >= 2, `custom range lists the items changed since the first commit (${all})`)
-  await compare.getByRole('tab', { name: /^Links/ }).click()
-  check((await compare.getByRole('tab', { name: /^Links/ }).textContent()).match(/\((\d+)\)/) !== null, 'Links tab shows the link changes')
+  // 1.0.4: the Links filter in the bar shows the changed links instead of the items
+  await compare.getByRole('button', { name: /^Links \+\d+ −\d+/ }).click()
+  check((await compare.getByRole('list', { name: 'Changed links' }).count()) + (await compare.locator('.compare__empty', { hasText: 'link' }).count()) === 1 && (await compare.getByRole('button', { name: /^Links/ }).getAttribute('aria-pressed')) === 'true', 'the Links filter shows the link changes')
   await saveAs('changes.csv')
   await compare.getByRole('button', { name: 'Export CSV' }).click()
   await compare.locator('.compare__pull', { hasText: 'Exported to' }).waitFor()
