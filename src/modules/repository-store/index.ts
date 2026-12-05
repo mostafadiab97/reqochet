@@ -65,7 +65,8 @@ export interface RequirementsRepo {
    */
   /**
    * `listed`: the file's entry from `listItemFiles` just before — it was checked there (a plain file, its size), so it is
-   * not checked again (1.0.4: one check per file instead of two; on Windows each check opens the file).
+   * opened once without following links (1.0.4: one check per file instead of two). Windows cannot open without
+   * following links, so there the file is still checked first.
    */
   readItemFile(path: string, opts?: { allKeysAsFields?: boolean; listed?: ItemFileInfo }): Promise<{ ok: true; item: Item } | { ok: false; error: string }>
   /** One item file by its path, with the revision a later write is checked against; null when it does not exist. */

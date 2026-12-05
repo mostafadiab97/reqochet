@@ -362,11 +362,11 @@ export function createFileRepositoryStore(defaultSchemaFile: string): Repository
 
       async readItemFile(path, opts) {
         try {
-          if (opts?.listed?.path === path) {
+          if (opts?.listed?.path === path && constants.O_NOFOLLOW !== undefined) {
             // 1.0.4: a file the listing just checked is opened once — not following a link (QA-104-01: a file swapped
-            // for a link after the listing; Windows has no such flag, and links there need extra rights) — and its
-            // size is taken from the open file
-            const handle = await openFile(join(folder, path), constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
+            // for a link after the listing) — and its size is taken from the open file. Windows has no such flag
+            // (the 1.0.4-next.2 test build followed the link there), so it keeps the check below.
+            const handle = await openFile(join(folder, path), constants.O_RDONLY | constants.O_NOFOLLOW)
             try {
               const info = await handle.stat()
               if (!info.isFile()) return { ok: false, error: T.coreMsg.notPlainFile }
