@@ -152,9 +152,12 @@ await scenario('E2E journey', async (ctx) => {
 
   // drag it back out to the top level: drop on the empty space below the rows
   const area = await win.locator('.table__scroll').boundingBox()
-  await rowOf(stkId).dragTo(win.locator('.table__scroll'), { targetPosition: { x: 300, y: area.height - 12 } })
-  // wait for the move itself, not a fixed time (failed on the Windows runner after 600 ms — 0.21.2)
-  for (let k = 0; k < 50 && /^parent:/m.test(fileOf('Comfortable temperature')); k++) await win.waitForTimeout(100)
+  // wait for the move itself, not a fixed time (failed on the Windows runner after 600 ms — 0.21.2); 1.0.4: tried once
+  // more if nothing moved (failed once with two scenarios running at a time)
+  for (let attempt = 0; attempt < 2 && /^parent:/m.test(fileOf('Comfortable temperature')); attempt++) {
+    await rowOf(stkId).dragTo(win.locator('.table__scroll'), { targetPosition: { x: 300, y: area.height - 12 } })
+    for (let k = 0; k < 50 && /^parent:/m.test(fileOf('Comfortable temperature')); k++) await win.waitForTimeout(100)
+  }
   check(!/^parent:/m.test(fileOf('Comfortable temperature')), 'drop below the rows: back to the top level')
   // drop on the upper edge of a row: placed before it
   const target = await rowOf(infoId).boundingBox()
@@ -169,7 +172,7 @@ await scenario('E2E journey', async (ctx) => {
       await win.waitForTimeout(100)
     }
   }
-  check(target !== null && top[0] === 'Comfortable temperature' && top[1] === 'Chapter 1 — Heating', 'drop on the upper edge: placed before that row')
+  check(target !== null && top[0] === 'Comfortable temperature' && top[1] === 'Chapter 1 — Heating', `drop on the upper edge: placed before that row (${top.slice(0, 3).join(' | ')})`)
 
   console.log('Step 3 — filter the table and open an item')
   await outline(win, 'Expand all')

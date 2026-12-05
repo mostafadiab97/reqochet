@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, renameSync, rmSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -192,17 +192,23 @@ export interface SqliteIndexOptions {
 
 export function createSqliteIndexCache(dbFile: string, options: SqliteIndexOptions = {}): IndexCache {
   if (dbFile !== ':memory:') mkdirSync(dirname(dbFile), { recursive: true })
-  const db = new DatabaseSync(dbFile)
-  db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA temp_store = MEMORY;')
-  if (options.pageCache !== false) db.exec('PRAGMA cache_size = -131072; PRAGMA mmap_size = 268435456;')
-  prepareTables(db)
+  const openDb = (file: string): DatabaseSync => {
+    const d = new DatabaseSync(file)
+    // (in memory SQLite keeps its own journal mode; the line is harmless there)
+    d.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA temp_store = MEMORY;')
+    if (options.pageCache !== false) d.exec('PRAGMA cache_size = -131072; PRAGMA mmap_size = 268435456;')
+    prepareTables(d)
+    return d
+  }
+  // `let`: a first build happens in memory and the file is then replaced by its copy (1.0.4, see buildInMemory)
+  let db = openDb(dbFile)
   /** Field IDs of the schema last synced with; query results show only these. */
   let fieldIds: ReadonlySet<string> = new Set()
   const useSchema = (repo: RequirementsRepo): void => {
     fieldIds = new Set(repo.schema.fields.map((f) => f.id))
   }
 
-  const stmt = {
+  const prepare = (db: DatabaseSync) => ({
     getMeta: db.prepare('SELECT value FROM meta WHERE key = ?'),
     setMeta: db.prepare('INSERT INTO meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'),
     allFiles: db.prepare('SELECT path, mtime, size FROM files'),
@@ -234,7 +240,8 @@ export function createSqliteIndexCache(dbFile: string, options: SqliteIndexOptio
     // the same file as getById (ordered by path) when an ID is in two files
     fingerprint: db.prepare('SELECT fp FROM items WHERE id = ? ORDER BY path LIMIT 1'),
     count: db.prepare('SELECT COUNT(*) AS n FROM items')
-  }
+  })
+  let stmt = prepare(db)
 
   /** Goes up by one with every change to the index, so callers can cache things computed from it. */
   let revision = 0
@@ -304,6 +311,66 @@ export function createSqliteIndexCache(dbFile: string, options: SqliteIndexOptio
     return run
   }
 
+  /**
+   * A fresh build (first open on this PC, an old version shown the first time): in chunks with a pause between them,
+   * so the window keeps answering — one transaction of 50,000 inserts held the main process 6 s (PW21-02). The
+   * signature is written last: an interrupted build is redone from scratch next time.
+   */
+  async function buildChunked<R>(parsed: R[], apply: (rows: R[]) => void, sig: string): Promise<void> {
+    transaction(() => {
+      touched.clear()
+      clearAll()
+    })
+    for (let k = 0; k < parsed.length; k += SYNC_CHUNK) {
+      transaction(() => apply(parsed.slice(k, k + SYNC_CHUNK)))
+      await new Promise((r) => setImmediate(r))
+    }
+    transaction(() => {
+      stmt.setTopAll.run()
+      touched.clear()
+      stmt.setMeta.run('signature', sig)
+    })
+  }
+
+  /**
+   * 1.0.4 (tauri lesson, measured on the Windows runner at 10,000 items: 8.1 s into the file, 4.7 s in memory + 0.15 s
+   * to write it out — tests/measure-index-build-1.0.4): a first build goes into a database in memory, which is then
+   * written to a new file in one go (`VACUUM INTO`) that replaces the cache file. Queries during the build see the
+   * database in memory. Any problem: back to the file, and false (the caller builds there as before).
+   */
+  async function buildInMemory(build: () => Promise<void>): Promise<boolean> {
+    const fileDb = db
+    const fileStmt = stmt
+    const mem = openDb(':memory:')
+    db = mem
+    stmt = prepare(mem)
+    try {
+      await build()
+      const tmp = `${dbFile}.${process.pid}-${Date.now()}.tmp`
+      mem.exec(`VACUUM INTO '${tmp.replace(/'/g, "''")}'`)
+      fileDb.close()
+      for (const side of ['-wal', '-shm']) rmSync(`${dbFile}${side}`, { force: true })
+      try {
+        renameSync(tmp, dbFile)
+      } catch (e) {
+        rmSync(tmp, { force: true })
+        throw e
+      } finally {
+        db = openDb(dbFile)
+        stmt = prepare(db)
+        mem.close()
+      }
+      return true
+    } catch {
+      if (db === mem) {
+        mem.close()
+        db = fileDb.isOpen ? fileDb : openDb(dbFile)
+        stmt = db === fileDb ? fileStmt : prepare(db)
+      }
+      return false
+    }
+  }
+
   async function syncOnce(repo: RequirementsRepo, forceFull: boolean): Promise<SyncStats> {
     const started = performance.now()
     useSchema(repo)
@@ -344,23 +411,10 @@ export function createSqliteIndexCache(dbFile: string, options: SqliteIndexOptio
         else added++
       }
     }
-    if (full && parsed.length > SYNC_CHUNK) {
-      // a fresh build (first open on this PC, an old version shown the first time): in chunks with a pause between
-      // them, so the window keeps answering — one transaction of 50,000 inserts held the main process 6 s (PW21-02).
-      // The signature is written last: an interrupted build is redone from scratch next time.
-      transaction(() => {
-        touched.clear()
-        clearAll()
-      })
-      for (let k = 0; k < parsed.length; k += SYNC_CHUNK) {
-        transaction(() => apply(parsed.slice(k, k + SYNC_CHUNK)))
-        await new Promise((r) => setImmediate(r))
-      }
-      transaction(() => {
-        stmt.setTopAll.run()
-        touched.clear()
-        stmt.setMeta.run('signature', sig)
-      })
+    if (full && parsed.length > SYNC_CHUNK && dbFile !== ':memory:' && (await buildInMemory(() => buildChunked(parsed, apply, sig)))) {
+      // done: built in memory and written to the file in one go
+    } else if (full && parsed.length > SYNC_CHUNK) {
+      await buildChunked(parsed, apply, sig)
     } else
       transaction(() => {
         touched.clear()
