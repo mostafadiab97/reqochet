@@ -14,7 +14,7 @@ describe('contrast', () => {
   })
   it('isHexColour', () => {
     for (const ok of ['#fff', '#FFFFFF', ' #123abc ']) expect(isHexColour(ok)).toBe(true)
-    for (const no of ['', '#', '#ff', '#ffff', '#fffff', '#fffffff', 'fff', '#ggg', 'red', 'rgb(0,0,0)', '#12345g', '#fff;'])
+    for (const no of ['', '#', '#ff', '#fffff', '#fffffff', 'fff', '#ggg', 'red', 'rgb(0,0,0)', '#12345g', '#fff;'])
       expect(isHexColour(no)).toBe(false)
   })
   it('bad input gives NaN, never a throw (the caller must check isHexColour first)', () => {
@@ -22,7 +22,16 @@ describe('contrast', () => {
     expect(Number.isNaN(contrastRatio('red', '#fff'))).toBe(true)
     expect(Number.isNaN(contrastRatio('', ''))).toBe(true)
   })
-  it.fails('#rgba / #rrggbbaa are not hex colours here, yet CSS accepts them (editor treats them as non-colour)', () => {
+  // T-3 (fixed in 1.0.5): CSS accepts #rgba / #rrggbbaa, so the editor does too; see-through text is laid over its
+  // background before the contrast is measured
+  it('#rgba / #rrggbbaa are hex colours; a see-through text colour is measured over its background', () => {
     expect(isHexColour('#ffff')).toBe(true)
+    expect(isHexColour('#11223344')).toBe(true)
+    expect(contrastRatio('#000000ff', '#ffffff')).toBeCloseTo(21, 5)
+    // half-transparent black on white is mid grey: far less contrast than black
+    const half = contrastRatio('#00000080', '#ffffff')
+    expect(half).toBeGreaterThan(3)
+    expect(half).toBeLessThan(5)
+    expect(contrastRatio('#0000', '#ffffff')).toBeCloseTo(1, 5)
   })
 })

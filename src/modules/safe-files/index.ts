@@ -3,7 +3,7 @@
 // (write to a temporary file, then rename it over the target) and so that the short locks Windows often
 // puts on files (antivirus scanners, the search indexer, OneDrive, an editor) do not make an operation fail.
 import { randomBytes } from 'node:crypto'
-import { mkdir, open, rename, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, open, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 
 /** Error codes Windows returns while another program briefly holds a file. */
@@ -102,3 +102,25 @@ export const removeFile = (file: string, waits?: readonly number[]): Promise<voi
 
 /** Renames a file, retried while Windows holds a lock. */
 export const renameFile = (from: string, to: string, waits?: readonly number[]): Promise<void> => withRetry(() => rename(from, to), waits)
+
+/** Raised by readPlainFile: the file is a link or a folder, or larger than allowed. */
+export class NotReadableError extends Error {
+  constructor(
+    readonly reason: 'not-plain' | 'too-large',
+    readonly limit: number
+  ) {
+    super(reason === 'not-plain' ? 'not a plain file' : `larger than ${limit} bytes`)
+    this.name = 'NotReadableError'
+  }
+}
+
+/**
+ * A text file from a repository, read the way item files are (1.0.5, SEC-WP4-03): only a plain file (a committed link
+ * is not followed) and only up to `maxBytes`. Other errors (a missing file) come through as they are.
+ */
+export async function readPlainFile(file: string, maxBytes: number): Promise<string> {
+  const info = await lstat(file)
+  if (!info.isFile()) throw new NotReadableError('not-plain', maxBytes)
+  if (info.size > maxBytes) throw new NotReadableError('too-large', maxBytes)
+  return readFile(file, 'utf8')
+}

@@ -2828,7 +2828,7 @@ code {
   color: var(--rm-color-primary-text);
 }
 
-/* 0.14.0: Settings → Features list and Report a problem */
+/* 0.14.0: Settings → Environment → Features list and Report a problem */
 .features {
   list-style: none;
   margin: 0;
@@ -5503,15 +5503,10 @@ select:not([multiple]) {
 .changes-view__bar .compare__chips {
   display: inline-flex;
 }
-.commit-panel__title {
-  margin: 0;
-  font-size: var(--rm-font-size-large);
-}
 .commit-panel__body {
   display: flex;
   flex-direction: column;
   gap: var(--rm-space-md);
-  padding: var(--rm-space-md) var(--rm-space-lg);
 }
 .changes__commit-note {
   margin: 0;
@@ -5529,4 +5524,57 @@ select:not([multiple]) {
 .results__row--baseline td {
   color: var(--rm-color-text-muted);
   font-style: italic;
+}
+
+/* 1.0.5: problems no screen showed in place (never silent) */
+.problem-banner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rm-space-xs);
+  padding: var(--rm-space-xs) var(--rm-space-md);
+}
+.problem-banner__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--rm-space-sm);
+  margin: 0;
+}
+/* 1.0.5: the export progress window, above the Export dialog that started it */
+.modal--top {
+  z-index: 30;
+}
+.export-progress__bar {
+  inline-size: 100%;
+  accent-color: var(--rm-color-primary);
+}
+
+/* 1.0.5: a project's scripts (Git hooks) on the home screen — icon and word, never colour alone */
+.scripts-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--rm-space-xs);
+  padding: var(--rm-space-xs) var(--rm-space-sm);
+  border: var(--rm-shape-border-width) solid var(--rm-color-border);
+  border-radius: var(--rm-shape-radius-medium);
+  background: var(--rm-color-surface);
+  color: var(--rm-color-text);
+  font: inherit;
+  font-size: var(--rm-font-size-small);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.scripts-badge--on {
+  border-color: var(--rm-color-success);
+  background: var(--rm-color-success-bg);
+}
+.scripts-badge--off {
+  color: var(--rm-color-text-muted);
+}
+.scripts-badge--off span {
+  text-decoration: line-through;
+}
+.scripts-badge--ask {
+  border-color: var(--rm-color-warning);
+  background: var(--rm-color-warning-bg);
 }

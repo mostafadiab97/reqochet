@@ -120,15 +120,17 @@ await scenario('E2E fixes', async (ctx) => {
   // 1.0.4 (the owner): one bar on top; Commit… opens a panel beside the changes like the "new item" panel
   const bar = view.getByRole('toolbar', { name: 'Changes tools' })
   check((await bar.getByLabel('Show', { exact: true }).count()) === 1 && (await bar.getByRole('button', { name: 'Discard all changes' }).count()) === 1 && (await bar.getByRole('button', { name: 'Close changes' }).count()) === 1 && (await bar.getByRole('searchbox').count()) === 1, 'one bar: Show, filters, Discard all, Commit…, Close')
-  check(!(await win.getByRole('complementary', { name: 'Commit' }).isVisible()) && !(await view.getByLabel('Commit message').isVisible()), 'no commit box on the page until Commit… is pressed')
+  check(!(await win.getByRole('dialog', { name: 'Commit' }).isVisible()) && !(await view.getByLabel('Commit message').isVisible()), 'no commit box on the page until Commit… is pressed')
   await bar.getByRole('button', { name: 'Commit…' }).click()
-  const panel = win.getByRole('complementary', { name: 'Commit', exact: true })
+  const panel = win.getByRole('dialog', { name: 'Commit', exact: true })
   await panel.getByLabel('Commit message').waitFor()
   check(await panel.getByLabel('Commit message').evaluate((el) => el === document.activeElement), 'the panel opens with the focus in the summary')
   check((await panel.getByLabel('Details (optional)').count()) === 1 && (await panel.getByRole('button', { name: 'Change…' }).count()) === 1 && /Only the requirements folder/.test(await panel.textContent()), 'summary, optional details, author with Change…, and the note in the panel')
+  // 1.0.5 (the owner): a small window in the middle, not a side panel
   const panelBox = await panel.boundingBox()
-  const listBox = await view.locator('.compare__file', { hasText: editedId }).boundingBox()
-  check(panelBox !== null && listBox !== null && panelBox.x > listBox.x + listBox.width, 'the panel sits beside the changes')
+  const size = win.viewportSize() ?? (await win.evaluate(() => ({ width: innerWidth, height: innerHeight })))
+  const middle = panelBox ? panelBox.x + panelBox.width / 2 : 0
+  check(panelBox !== null && Math.abs(middle - size.width / 2) < 40 && panelBox.width < size.width * 0.7, 'the commit window sits in the middle')
   await t.shot('changes-commit-panel')
   await panel.getByLabel('Commit message').fill('Kept while closed')
   await panel.press('Escape')

@@ -1,3 +1,4 @@
+import { withHooksAnswer } from '../lib/hooksGate'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { GitResult, GitState, ItemChange } from '../../../shared/api'
@@ -313,7 +314,8 @@ export function CommitTools(props: { state: GitState; blockedReason: string | nu
     setBusy(true)
     setError(null)
     try {
-      const r = await op()
+      // 1.0.5 (X-3): a project with Git hooks nobody decided on asks first, then commits
+      const r = await withHooksAnswer(op)
       props.onResult(r)
       if (!r.ok) setError(r.message)
       after?.(r)

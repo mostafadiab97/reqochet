@@ -1,5 +1,6 @@
 // COMPOSITION ROOT — the single place where modules are created and connected.
 // To swap a module for another implementation, change its line here; nothing else needs to know.
+import { createWorkerRunner, type WorkerRunner } from './formatWorker'
 import { dirname, join } from 'node:path'
 import { createSystemGitAdapter, gitTimeSoFar, type GitAdapter } from '../modules/git-adapter'
 import { createSqliteIndexCache } from '../modules/index-cache'
@@ -18,6 +19,8 @@ export interface Services {
   updater: UpdateService
   repositories: RepositoryStore
   workspace: WorkspaceService
+  /** 1.0.5: export jobs in a worker thread (the window never freezes; Cancel stops them). */
+  exports: WorkerRunner
   /** The in-app release self-test on a practice repository (Diagnostics). */
   releaseSelfTest(): Promise<ReleaseSelfTestResult>
 }
@@ -33,6 +36,8 @@ export interface Paths {
   userDir: string
   /** True for an installed build; enables self-updating. */
   packaged: boolean
+  /** 1.0.5: the built export worker (out/main/exportWorker.js); missing → exports run in the main thread. */
+  exportWorkerFile?: string
 }
 
 /** `notify`: shows a message in the open windows (1.0.3: a flush at the end of an action failed). */
@@ -41,8 +46,10 @@ export function createServices(paths: Paths, version = '0.0.0', notify?: (messag
   const git = createSystemGitAdapter()
   // New requirements folders start from the shipped default schema.
   const repositories = createFileRepositoryStore(join(paths.configDir, 'default-schema.yaml'))
+  const exports = createWorkerRunner(paths.exportWorkerFile ?? '', log)
   return {
     log,
+    exports,
     git,
     repositories,
     theme: createFileThemeService(paths.configDir, paths.resourceDir, paths.userDir),
@@ -84,7 +91,8 @@ export function createServices(paths: Paths, version = '0.0.0', notify?: (messag
       openIndexAt: (file) => createSqliteIndexCache(file, { pageCache: false }),
       userDir: paths.userDir,
       log,
-      notify
+      notify,
+      formats: exports
     })
   }
 }

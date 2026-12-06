@@ -164,8 +164,28 @@ await scenario('E2E journey', async (ctx) => {
   // 1.0.4: waited for the new order (up to 5 s) and tried once more if nothing moved — a fixed 600 ms failed under load
   const topRows = () => win.locator('.table__row[aria-level="1"] .table__text').allTextContents()
   let top = []
+  // T-2 (review 1.0.4): failed under full-suite load even with a retry — the rows were still moving after the drop
+  // before (the target's box changed between measuring and dropping). Now: wait until the target stands still, then
+  // drag by hand in small steps to its upper edge, measured just before the drop.
+  const still = async (locator) => {
+    let last = null
+    for (let k = 0; k < 40; k++) {
+      const box = await locator.boundingBox()
+      if (box && last && Math.abs(box.y - last.y) < 0.5 && Math.abs(box.height - last.height) < 0.5) return box
+      last = box
+      await win.waitForTimeout(100)
+    }
+    return last
+  }
   for (let attempt = 0; attempt < 2 && top[0] !== 'Comfortable temperature'; attempt++) {
-    await rowOf(stkId).dragTo(rowOf(infoId), { targetPosition: { x: 300, y: 3 } })
+    const from = await still(rowOf(stkId))
+    await win.mouse.move(from.x + 300, from.y + from.height / 2)
+    await win.mouse.down()
+    const to = await still(rowOf(infoId))
+    await win.mouse.move(to.x + 300, to.y + to.height / 2, { steps: 8 })
+    await win.mouse.move(to.x + 300, to.y + 3, { steps: 4 })
+    await win.waitForTimeout(150)
+    await win.mouse.up()
     for (let k = 0; k < 50; k++) {
       top = await topRows()
       if (top[0] === 'Comfortable temperature') break
@@ -373,7 +393,7 @@ await scenario('E2E journey', async (ctx) => {
   check((await gitbar.textContent()).includes('not pushed yet'), '…and that it is not on the remote yet')
   const changesView = win.getByRole('region', { name: 'Changes', exact: true })
   // 1.0.4 (the owner): Commit… in the bar opens the commit panel beside the changes
-  const changes = win.getByRole('complementary', { name: 'Commit', exact: true })
+  const changes = win.getByRole('dialog', { name: 'Commit', exact: true })
   const openCommit = async () => {
     if (!(await changes.isVisible())) await changesView.getByRole('button', { name: 'Commit…' }).click()
     await changes.getByLabel('Commit message').waitFor()

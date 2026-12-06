@@ -1,6 +1,7 @@
 // Excel files (M7) with ExcelJS (MIT): writing an export, reading a sheet as text cells for the import, and
 // changing single cells of an existing file ("Update the Excel file") while keeping its formatting.
 // No file access here: bytes in, bytes out (the main process reads and writes the files the user chose).
+import { loadZipWithin, ZipTooLargeError } from './zipLimit'
 import { Workbook, type CellValue, type Worksheet } from 'exceljs'
 import JSZip from 'jszip'
 import { T } from '../../shared/text'
@@ -10,8 +11,13 @@ import { T } from '../../shared/text'
  * paths inside the file ("/xl/tables/table1.xml"); ExcelJS 4.4 only finds relative ones and fails. This rewrites
  * those paths relative to their folder, which is what Excel itself writes.
  */
+/** An Excel file may unpack to at most this much (SEC-WP4-01, 1.0.5: a zip bomb is refused while unpacking). */
+const MAX_XLSX_UNPACKED = 500_000_000
+
 async function loadWorkbook(data: Uint8Array): Promise<Workbook> {
-  const zip = await JSZip.loadAsync(data)
+  const zip = await loadZipWithin(data, MAX_XLSX_UNPACKED).catch((e: unknown) => {
+    throw e instanceof ZipTooLargeError ? new Error(T.importMsg.fileTooBig(MAX_XLSX_UNPACKED / 1_000_000)) : e
+  })
   let changed = false
   for (const path of Object.keys(zip.files).filter((p) => p.endsWith('.rels') && p !== '_rels/.rels')) {
     const xml = await (zip.file(path) as JSZip.JSZipObject).async('string')
@@ -159,7 +165,7 @@ export interface CellEdit {
 export async function updateXlsx(data: Uint8Array, sheet: string, edits: CellEdit[], append: string[][]): Promise<Uint8Array> {
   const wb = await loadWorkbook(data)
   const ws = wb.getWorksheet(sheet)
-  if (!ws) throw new Error(`The sheet "${sheet}" is not in the file any more.`)
+  if (!ws) throw new Error(T.coreMsg.sheetGone(sheet))
   for (const e of edits) ws.getCell(e.row, e.col).value = e.value
   let last = ws.actualRowCount === 0 ? 0 : ws.lastRow?.number ?? 0
   if (last + append.length > EXCEL_MAX_ROWS) throw new Error(T.importMsg.tooManyRows(ws.name, last + append.length))

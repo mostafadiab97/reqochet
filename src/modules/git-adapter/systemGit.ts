@@ -2,10 +2,12 @@
 // with exactly the credentials, SSH keys and configuration the user already has.
 // Every call passes arguments as an array (no shell), so file names and messages are never interpreted.
 import { execFile, spawn } from 'node:child_process'
-import { mkdtemp, rm, rmdir, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm, rmdir, writeFile } from 'node:fs/promises'
+import { mkdirSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { removeFile } from '../safe-files'
 import { tmpdir } from 'node:os'
-import { dirname, join, normalize } from 'node:path'
+import { dirname, isAbsolute, join, normalize } from 'node:path'
 import type { GitInfo } from '../../shared/api'
 import type { CommitInfo, FileChange, GitAdapter, GitRef, GitStatus, MergeCheck, NameStatus, ReflogEntry } from './index'
 
@@ -262,8 +264,13 @@ const checkRemote = (remote: string, args: string[]): string => {
 }
 
 export function createSystemGitAdapter(run: CommandRunner = defaultRunner): GitAdapter {
+  // 1.0.5 (the owner, X-3): projects whose Git hooks the user chose not to run in reqochet — every Git call reqochet makes
+  // there points hooks at an empty folder; the user's own Git program is not affected
+  const hooksOff = new Set<string>()
+  const noHooksDir = join(tmpdir(), 'reqochet-no-hooks')
+  const hookArgs = (root: string): string[] => (hooksOff.has(normalize(root)) ? ['-c', `core.hooksPath=${noHooksDir}`] : [])
   const git = (root: string, args: string[], timeoutMs = LOCAL_TIMEOUT, extra: Omit<RunOptions, 'timeoutMs'> = {}): Promise<string> =>
-    run('git', [...GIT_CONFIG_ARGS, '-C', root, ...args], { timeoutMs, ...extra })
+    run('git', [...GIT_CONFIG_ARGS, ...hookArgs(root), '-C', root, ...args], { timeoutMs, ...extra })
   // a list in one repository config value, written in one call
   const configList = async (root: string, key: string): Promise<string[]> => {
     try {
@@ -285,6 +292,33 @@ export function createSystemGitAdapter(run: CommandRunner = defaultRunner): GitA
   }
 
   return {
+    async activeHooks(root) {
+      // where Git looks for hooks (core.hooksPath respected), relative to the work tree unless absolute
+      // asked without reqochet's own "hooks off" setting, which would point at the empty folder
+      const where = (await run('git', [...GIT_CONFIG_ARGS, '-C', root, 'rev-parse', '--git-path', 'hooks'], { timeoutMs: LOCAL_TIMEOUT })).trim()
+      const dir = isAbsolute(where) ? where : join(root, where)
+      let names: string[]
+      try {
+        const entries = await readdir(dir, { withFileTypes: true })
+        // active = a file that is not one of Git's examples (*.sample)
+        names = entries.filter((e) => (e.isFile() || e.isSymbolicLink()) && !e.name.endsWith('.sample') && !e.name.startsWith('.')).map((e) => e.name).sort()
+      } catch {
+        names = [] // no hooks folder
+      }
+      const hash = createHash('sha1')
+      for (const name of names) {
+        hash.update(name).update('\0')
+        hash.update(await readFile(join(dir, name)).catch(() => Buffer.from('?'))).update('\0')
+      }
+      return { dir, names, fingerprint: names.length ? hash.digest('hex') : '' }
+    },
+    setHooksOff(root, off) {
+      const key = normalize(root)
+      if (off) {
+        mkdirSync(noHooksDir, { recursive: true })
+        hooksOff.add(key)
+      } else hooksOff.delete(key)
+    },
     async getGitInfo(): Promise<GitInfo> {
       try {
         const out = await run('git', ['--version'])
@@ -342,11 +376,12 @@ export function createSystemGitAdapter(run: CommandRunner = defaultRunner): GitA
     },
 
     async unstage(root, paths) {
-      // works before the first commit too (no HEAD to reset to)
-      for (const part of chunks(paths)) {
-        await git(root, ['rm', '-r', '--cached', '--quiet', '--ignore-unmatch', '--', ...part], BULK_TIMEOUT).catch(() => undefined)
-        await git(root, ['reset', '-q', '--', ...part], BULK_TIMEOUT).catch(() => undefined)
-      }
+      // works before the first commit too (no HEAD to reset to); 1.0.5 (A3): the paths through standard input, two Git
+      // starts in all (was two per chunk of paths)
+      if (paths.length === 0) return
+      const input = paths.join('\0')
+      await git(root, ['rm', '-r', '--cached', '--quiet', '--ignore-unmatch', '--pathspec-from-file=-', '--pathspec-file-nul'], BULK_TIMEOUT, { input }).catch(() => undefined)
+      await git(root, ['reset', '-q', '--pathspec-from-file=-', '--pathspec-file-nul'], BULK_TIMEOUT, { input }).catch(() => undefined)
     },
 
     async move(root, sources, destination) {
@@ -411,14 +446,24 @@ export function createSystemGitAdapter(run: CommandRunner = defaultRunner): GitA
       const env = { GIT_INDEX_FILE: join(dir, 'index') }
       try {
         await git(root, ['read-tree', tree], LOCAL_TIMEOUT, { env })
-        for (const f of files) {
-          if (f.content === null) {
-            await git(root, ['update-index', '--force-remove', '--', f.path], LOCAL_TIMEOUT, { env })
-          } else {
-            const blob = (await git(root, ['hash-object', '-w', '--stdin', `--path=${f.path}`], LOCAL_TIMEOUT, { input: f.content })).trim()
-            await git(root, ['update-index', '--add', '--cacheinfo', `100644,${blob},${f.path}`], LOCAL_TIMEOUT, { env })
-          }
-        }
+        // 1.0.5 (deep search A3): all decided files in two Git starts, however many — the contents are written to the
+        // temporary folder and stored with one `hash-object --stdin-paths`, then one `update-index --index-info`
+        // takes every new entry and every removal (it was two starts per file)
+        const written = files.filter((f): f is { path: string; content: string } => f.content !== null)
+        const temp = await Promise.all(
+          written.map(async (f, k) => {
+            const file = join(dir, `blob-${k}`)
+            await writeFile(file, f.content, 'utf8')
+            return file
+          })
+        )
+        const blobs = written.length ? (await git(root, ['hash-object', '-w', '--stdin-paths'], BULK_TIMEOUT, { input: temp.join('\n') + '\n' })).trim().split(/\r?\n/) : []
+        if (blobs.length !== written.length) throw new Error('git hash-object returned a different number of objects')
+        const lines = [
+          ...files.filter((f) => f.content === null).map((f) => `0 ${'0'.repeat(40)}\t${f.path}`),
+          ...written.map((f, k) => `100644 ${blobs[k]}\t${f.path}`)
+        ]
+        if (lines.length) await git(root, ['update-index', '--index-info'], BULK_TIMEOUT, { env, input: lines.join('\n') + '\n' })
         const finalTree = (await git(root, ['write-tree'], LOCAL_TIMEOUT, { env })).trim()
         return (await withMessageFile(message, (file) => git(root, ['commit-tree', finalTree, ...parents.flatMap((p) => ['-p', p]), '-F', file]))).trim()
       } finally {
@@ -427,8 +472,9 @@ export function createSystemGitAdapter(run: CommandRunner = defaultRunner): GitA
     },
 
     async restoreFrom(root, ref, paths) {
-      // a few hundred paths per call keeps the command line short enough for Windows
-      for (let i = 0; i < paths.length; i += 200) await git(root, ['restore', `--source=${ref}`, '--worktree', '--', ...paths.slice(i, i + 200)], BULK_TIMEOUT)
+      // 1.0.5 (deep search A3): every path through standard input, one Git start (was one per 200 paths)
+      if (paths.length === 0) return
+      await git(root, ['restore', `--source=${ref}`, '--worktree', '--pathspec-from-file=-', '--pathspec-file-nul'], BULK_TIMEOUT, { input: paths.join('\0') })
     },
 
     async treeOf(root, ref) {
@@ -546,19 +592,32 @@ export function createSystemGitAdapter(run: CommandRunner = defaultRunner): GitA
       await withMessageFile(note || name, (file) => git(root, ['tag', '-a', '-F', file, `baseline/${name}`, commit]))
     },
     async pushBaselines(root, remote, names) {
-      // one by one: a name a colleague already pushed must not block the others
+      // 1.0.5 (deep search A3): one push with every baseline (was one push per name). Git pushes each one on its own
+      // (not all-or-nothing), so a name a colleague already pushed does not block the others; `--porcelain` says per
+      // name what happened
       const refused: string[] = []
       checkRemote(remote, ['push'])
-      for (const n of names) {
-        try {
-          await git(root, ['push', '--quiet', remote, `refs/tags/baseline/${n}:refs/tags/baseline/${n}`], NETWORK_TIMEOUT)
-        } catch (e) {
-          // only "the remote has this name already" means "name taken"; a hook or a protected-tags rule that refuses is
-          // a different problem, reported as such (1.0.2, A-25)
-          if (/already exists/i.test(String((e as Error).message))) refused.push(n)
-          else throw e
-        }
+      if (names.length === 0) return refused
+      const refspecs = names.map((n) => `refs/tags/baseline/${n}:refs/tags/baseline/${n}`)
+      let out: string
+      let failure: unknown = null
+      try {
+        out = await git(root, ['push', '--porcelain', remote, ...refspecs], NETWORK_TIMEOUT)
+      } catch (e) {
+        if (!(e instanceof GitError)) throw e
+        out = e.stdout
+        failure = e
       }
+      const other: string[] = []
+      for (const n of names) {
+        const line = out.split(/\r?\n/).find((l) => l.startsWith('!') && l.includes(`refs/tags/baseline/${n}:`))
+        if (!line) continue
+        // only "the remote has this name already" means "name taken"; a hook or a protected-tags rule that refuses is
+        // a different problem, reported as such (1.0.2, A-25)
+        if (/already exists/i.test(line)) refused.push(n)
+        else other.push(line)
+      }
+      if (other.length > 0 || (failure && refused.length === 0)) throw failure ?? new Error(other.join('\n'))
       return refused
     },
     // one config value with the names separated by spaces (a baseline name has none): written in one call

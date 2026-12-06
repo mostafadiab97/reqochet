@@ -6,7 +6,8 @@ export default defineConfig({
   main: {
     build: {
       rollupOptions: {
-        input: { index: resolve('src/main/index.ts') },
+        // 1.0.5: the export worker is its own file (src/main/formatWorker.ts starts it)
+        input: { index: resolve('src/main/index.ts'), exportWorker: resolve('src/main/exportWorker.ts') },
         // unzipper (inside exceljs, 0.12 since) can read zip files from Amazon S3 and requires that SDK only
         // when asked to; reqochet never does, so it is left out of the bundle
         external: ['@aws-sdk/client-s3']

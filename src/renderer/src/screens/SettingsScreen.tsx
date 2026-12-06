@@ -1,3 +1,4 @@
+import { ProjectHooksSettings } from '../components/ProjectHooksSettings'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { AppInfo, GitInfo, LoadedTheme, ThemeConfig, UpdateStatus } from '../../../shared/api'
 import { DiagnosticsCard } from '../components/DiagnosticsCard'
@@ -182,6 +183,7 @@ export function SettingsScreen(props: {
                   </ul>
                 </div>
               ))}
+              <ProjectHooksSettings />
             </section>
           )}
           {guidePage && (

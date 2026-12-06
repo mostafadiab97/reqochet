@@ -5,6 +5,7 @@ import type { GitResult, GitState, MergePlan } from '../../../../shared/api'
 import { T } from '../../../../shared/text'
 import { errorMessage } from '../../lib/hooks'
 import { beginActivity } from '../../lib/activity'
+import { withHooksAnswer } from '../../lib/hooksGate'
 import type { GitNotice } from '../GitPanels'
 
 export function useGit(opts: { dataVersion: number; dirty: boolean; afterChange: () => Promise<void> }) {
@@ -46,7 +47,7 @@ export function useGit(opts: { dataVersion: number; dirty: boolean; afterChange:
     setNotice(null)
     const endActivity = beginActivity() // the eyes look busy while Git works
     try {
-      const r = await op()
+      const r = await withHooksAnswer(op)
       setState(r.state)
       if (!r.ok && r.plan) {
         setPlan(r.plan) // the merge window asks; nothing changed yet

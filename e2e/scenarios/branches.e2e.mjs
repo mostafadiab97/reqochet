@@ -18,7 +18,7 @@ await scenario('E2E branches', async (ctx) => {
   await win.getByRole('button', { name: 'Saved ✓' }).waitFor()
   const gitbar = win.getByRole('region', { name: 'Git' })
   const changesView = win.getByRole('region', { name: 'Changes', exact: true })
-  const commitPanel = win.getByRole('complementary', { name: 'Commit', exact: true })
+  const commitPanel = win.getByRole('dialog', { name: 'Commit', exact: true })
   const commit = async (message) => {
     if (!(await changesView.isVisible())) await gitbar.getByRole('button', { name: /^Changes/ }).click()
     if (!(await commitPanel.isVisible())) await changesView.getByRole('button', { name: 'Commit…' }).click()

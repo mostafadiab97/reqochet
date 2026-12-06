@@ -1,3 +1,4 @@
+import { errorMessage } from '../../lib/hooks'
 import { useEffect, useState, type RefObject } from 'react'
 import { MenuButton } from '../../components/MenuButton'
 import { KEYS } from './Toolbar'
@@ -68,9 +69,17 @@ export function DocumentBar({ newRef, ...props }: {
     setBusy(true)
     setError(null)
     const from = document
-    const r = await window.reqochet.mergeDocument(from, into)
-    setBusy(false)
-    setMerging(null)
+    // CRS-02 (review 1.0.4): a failed call no longer leaves the bar locked; its message is shown here
+    let r: Awaited<ReturnType<typeof window.reqochet.mergeDocument>>
+    try {
+      r = await window.reqochet.mergeDocument(from, into)
+    } catch (e) {
+      setError(errorMessage(e))
+      return
+    } finally {
+      setBusy(false)
+      setMerging(null)
+    }
     if (!r.ok) return setError(r.message)
     props.onInfo(r.info)
     setNotice(r.differing.length > 0 ? T.documents.mergedDiffering(from, r.differing.length) : T.documents.merged(from, into))
@@ -80,9 +89,16 @@ export function DocumentBar({ newRef, ...props }: {
     setBusy(true)
     setError(null)
     const name = document
-    const r = await window.reqochet.deleteDocument(name)
-    setBusy(false)
-    setDeleting(false)
+    let r: Awaited<ReturnType<typeof window.reqochet.deleteDocument>>
+    try {
+      r = await window.reqochet.deleteDocument(name)
+    } catch (e) {
+      setError(errorMessage(e))
+      return
+    } finally {
+      setBusy(false)
+      setDeleting(false)
+    }
     if (!r.ok) return setError(r.message)
     props.onInfo(r.info)
     setNotice(T.documents.deleted(name, r.removed))

@@ -5,6 +5,7 @@
 //    docs/guides/word-template-prompt.md) or a plain built-in one; the placeholders {{document.name}}, {{toc}},
 //    {{items}}, … are filled in and the template's own styles ("Heading 1" … "Heading 6", "RM Requirement Text",
 //    "RM Attribute Table", "RM Trace Table") give the look.
+import { loadZipWithin, ZipTooLargeError } from './zipLimit'
 import JSZip from 'jszip'
 import type { Schema } from '../../shared/domain'
 import { getLanguage, T } from '../../shared/text'
@@ -420,11 +421,11 @@ function styleIds(stylesXml: string): StyleIds {
  */
 export async function itemsToDocx(d: DocumentData, template?: Uint8Array): Promise<Uint8Array> {
   if (template && template.length > MAX_TEMPLATE_BYTES) throw new Error(T.docExport.templateTooBig(MAX_TEMPLATE_BYTES / 1_000_000))
-  const zip = await JSZip.loadAsync(template ?? (await defaultTemplate()))
-  // a part may unpack to far more than the file (zip bomb): the sizes written in the archive are checked first
-  let total = 0
-  for (const f of Object.values(zip.files)) total += (f as unknown as { _data?: { uncompressedSize?: number } })._data?.uncompressedSize ?? 0
-  if (total > MAX_TEMPLATE_UNPACKED) throw new Error(T.docExport.templateTooBig(MAX_TEMPLATE_BYTES / 1_000_000))
+  // a part may unpack to far more than the file (zip bomb): unpacked with a counter (SEC-WP4-02, 1.0.5 — the sizes
+  // written in the archive could lie)
+  const zip = await loadZipWithin(template ?? (await defaultTemplate()), MAX_TEMPLATE_UNPACKED).catch((e: unknown) => {
+    throw e instanceof ZipTooLargeError ? new Error(T.docExport.templateTooBig(MAX_TEMPLATE_BYTES / 1_000_000)) : e
+  })
   // a template's link to a file elsewhere (attachedTemplate, linked pictures) would leak into every shared export
   for (const name of Object.keys(zip.files)) {
     if (!name.endsWith('.rels')) continue

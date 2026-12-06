@@ -1,3 +1,4 @@
+import { showProblem } from '../lib/problems'
 import { useEffect, useRef, useState } from 'react'
 import type { ExportFormat, ExportItemsRequest, ExportResult, ImportSource } from '../../../shared/api'
 import type { ItemQuery } from '../../../shared/domain'
@@ -49,11 +50,19 @@ export function ExportDialog(props: {
   useEffect(() => {
     if (format !== 'docx') return
     let live = true
-    void window.reqochet.wordTemplates().then((list) => {
-      if (!live) return
-      setTemplates(list)
-      setTemplate((t) => (t && list.includes(t) ? t : (list[0] ?? '')))
-    })
+    window.reqochet.wordTemplates().then(
+      (list) => {
+        if (!live) return
+        setTemplates(list)
+        setTemplate((t) => (t && list.includes(t) ? t : (list[0] ?? '')))
+      },
+      (e: unknown) => {
+        // CRS-08 (review 1.0.4): the built-in template still works; the problem is said
+        if (!live) return
+        setTemplates([])
+        showProblem(errorMessage(e))
+      }
+    )
     return () => {
       live = false
     }

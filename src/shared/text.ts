@@ -28,7 +28,33 @@ const en = {
     dev: 'dev'
   },
 
+  exportProgress: {
+    title: 'Exporting',
+    collect: 'Preparing the file’s content…',
+    print: (done: number, total: number) => `Printing part ${done} of ${total}…`,
+    join: 'Joining the parts and adding page numbers…',
+    write: 'Writing the file…',
+    cancelling: 'Cancelling…',
+    keepWorking: 'Cancel stops the export; no file is written.'
+  },
+  hooks: {
+    decideFirst: 'This project runs scripts when you commit, push or pull. Decide first whether reqochet runs them.',
+    title: 'Scripts in this project',
+    intro: 'Git can run scripts of the project (“Git hooks”) when you commit, push or pull, for example to check the files. They run on this PC with your rights, so run them only when you trust the project.',
+    scripts: (names: string) => `Scripts: ${names}`,
+    run: 'Run them',
+    off: 'Don’t run them in reqochet',
+    show: 'Show me the scripts',
+    remembered: 'Remembered on this PC for this project; asked again when the scripts change. Change it in Settings → Privacy and access.',
+    on: 'Scripts on',
+    offState: 'Scripts off',
+    ask: 'Scripts: ask',
+    badge: (state: string, project: string) => `${state} — Git hooks of ${project}. Click to change.`,
+    settingsTitle: 'Git hooks (scripts of a project)',
+    settingsNone: 'None of your recent projects has Git hooks.'
+  },
   common: {
+    actionFailed: (message: string) => `That did not work: ${message}`,
     loading: 'Loading…',
     checking: 'Checking…',
     cancel: 'Cancel',
@@ -195,7 +221,7 @@ const en = {
       releasesPage: 'Releases page on GitHub',
       releasesHint: 'Opens the GitHub page in your web browser',
       loading: 'Looking for earlier versions…',
-      none: 'There is no earlier version to go back to yet (going back works from version 0.14.1 on).',
+      none: 'There is no earlier version to go back to yet (going back works from version 0.16.0 on).',
       listFailed: 'Could not read the list of versions (offline or GitHub unreachable).',
       pick: 'Choose a version',
       released: (date: string) => `released ${date}`,
@@ -209,10 +235,10 @@ const en = {
     features: {
       title: 'Features',
       intro: 'Turn a feature off if it causes trouble — the rest of reqochet keeps working. This choice is remembered on this PC. A team can also turn a feature off for one repository (features: in schema.yaml).',
-      names: { branches: 'Branches (create, switch, compare, pull from, delete)', import: 'Import from Excel and ReqIF', export: 'Export (Excel, ReqIF, CSV, Markdown)', versions: 'Versions and baselines (history, show an old version, baselines)', traceability: 'Traceability (coverage rules, gaps, matrix, impact)' } as Record<string, string>,
+      names: { branches: 'Branches (create, switch, compare, pull from, delete)', import: 'Import from Excel and ReqIF', export: 'Export (Word, PDF, web page, Excel, ReqIF, CSV, Markdown)', versions: 'Versions and baselines (history, show an old version, baselines)', traceability: 'Traceability (coverage rules, gaps, matrix, impact)' } as Record<string, string>,
       preview: 'Preview',
       teamOff: 'Turned off for this repository by the team (schema.yaml)',
-      branchesOff: 'Branches are turned off (Settings → Features). Changes, Pull and Push keep working on the current branch.'
+      branchesOff: 'Branches are turned off (Settings → Environment → Features). Changes, Pull and Push keep working on the current branch.'
     },
     report: {
       title: 'Report a problem',
@@ -662,7 +688,7 @@ const en = {
     textPlaceholder: 'The system shall…',
     linksAfterSave: 'Save the item first, then add links.',
     linksLocked: 'Save or discard your changes before changing links.',
-    reload: 'Reload the current version (your changes are discarded)',
+    reload: 'Reload the current version (yours is kept as a copy you can restore)',
     goneWhileEditing: 'This item was deleted on disk (for example by a pull). Copy what you need from it, then close it.',
     deleteAsk: (id: string) => `Delete ${id}?`,
     removeIncoming: (count: number) => `Also remove the ${count} link(s) other items have to it`,
@@ -763,7 +789,7 @@ const en = {
     pushing: 'Pushing',
     switching: 'Switching branch',
     changesTooltip: 'What changed, per requirement: your uncommitted changes (commit them here), the last pull, any two versions (Ctrl+Shift+C)',
-    settingsTooltip: '"+ settings": the project settings changed too (schema.yaml — item types, fields, link types, coverage rules). They are committed together with the requirement changes.',
+    settingsTooltip: '"+ project settings": the project settings changed too (schema.yaml — item types, fields, link types, coverage rules). They are committed together with the requirement changes.',
     pullFirstLabel: 'Pull first?',
     pullFirstPush: 'Pull first? Pushing fails while GitHub has commits you do not have yet.',
     pullThenPush: 'Pull first, then push',
@@ -775,7 +801,7 @@ const en = {
     publishPlaceholder: 'https://github.com/you/requirements.git',
     publishAddress: 'Address of the empty repository',
     publishRun: 'Publish',
-    changes: (items: number, settings = false) => `Changes${items > 0 ? ` (${items})` : ''}${settings ? ' + settings' : ''}`,
+    changes: (items: number, settings = false) => `Changes${items > 0 ? ` (${items})` : ''}${settings ? ' + project settings' : ''}`,
     pull: 'Pull',
     pullN: (behind: number) => `Pull${behind > 0 ? ` (${behind})` : ''}`,
     pullTooltip: 'Get your colleagues\' commits',
@@ -1317,6 +1343,7 @@ const en = {
 
   /** Pull with decisions per requirement and branches (M8). */
   merge: {
+    keptTheirMove: (documents: string) => `Both sides had moved items to differently named documents; the pulled name was kept (${documents}).`,
     wholeItem: 'The item',
     deleted: 'Deleted',
     changed: 'Changed',
@@ -1400,6 +1427,16 @@ const en = {
     fileUnreadable: 'This file could not be read.',
     readFailed: (why: string) => `Could not read the file: ${why}`,
     notPutBack: (why: string, paths: string[]) => `${why} These files could not be put back as they were: ${paths.join(', ')}. Check them before you continue.`,
+    notARef: (ref: string) => `"${ref}" is not a commit, branch or tag of this repository.`,
+    sheetGone: (sheet: string) => `The sheet "${sheet}" is not in the file any more.`,
+    githubAnswered: (status: number) => `GitHub answered ${status}.`,
+    badItemId: (id: string) => `"${id}" cannot be used as an item ID: it must not contain / \\ : .. or control characters.`,
+    badDocumentName: (doc: string) => `"${doc}" cannot be used as a document name.`,
+    renameTargetExists: (to: string, from: string) => `${to} already exists; the file ${from} was not renamed.`,
+    couldNotRead: (file: string) => `${file} could not be read.`,
+    notTheItem: (file: string, id: string) => `${file} does not contain the item ${id}.`,
+    notAnItemPath: (path: string) => `"${path}" is not an item file inside the requirements folder.`,
+    fixBeforeSaving: (file: string, problem: string) => `${file} cannot be read (${problem}); fix it before saving over it.`,
     notPlainFile: 'Not a plain file (a link or a folder): not read.',
     fileTooLarge: (mb: number) => `The file is larger than ${mb} MB: not read.`,
     noRequirementsFolder: (root: string, missing: string) => `No requirements folder in ${root} (missing ${missing}).`,

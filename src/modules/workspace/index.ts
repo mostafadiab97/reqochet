@@ -35,6 +35,7 @@ import type {
   ImportSource,
   ItemVersionCompare,
   Item,
+  ProjectHooks,
   ItemDetails,
   ItemQuery,
   ItemTypeDef,
@@ -81,7 +82,14 @@ export interface WorkspaceService {
   /** Renames a file whose name does not match the ID inside it to <ID>.md. */
   fixFileName(id: string): Promise<OpResult>
   /** Copies kept after a save did not finish (CR102-16), newest first; `recent` = also those younger than 60 s. */
+  /** 1.0.5 (X-3): a project's Git hooks and the user's decision; the open project or a recent one only. */
+  projectHooks(root: string): Promise<ProjectHooks>
+  setHookChoice(root: string, choice: 'run' | 'off'): Promise<ProjectHooks>
+  /** The folder with the project's hook scripts, or null. */
+  hookFolder(root: string): Promise<string | null>
   keptCopies(recent?: boolean): Promise<KeptCopy[]>
+  /** 1.0.5 (D-7): keeps the typed version as a kept copy before "Reload" after a conflict. */
+  keepRescueCopy(item: Item): Promise<{ ok: true; path: string } | { ok: false; message: string }>
   /** Writes a kept item copy through the normal conflict-checked save, then deletes the copy. */
   restoreKeptCopy(path: string): Promise<{ ok: true; info: RepoInfo; id: string } | { ok: false; message: string }>
   /** Deletes a kept copy (the window asked again first). */

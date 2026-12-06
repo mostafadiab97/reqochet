@@ -1,7 +1,9 @@
 import { BrandFace, BrandLoading, BrandName, type Mode } from '../components/Brand'
 import { beginActivity, useActivity, useWindowActive } from '../lib/activity'
-import { useEffect, useState } from 'react'
-import type { FolderCheck, GitInfo, RecentRepository, RepoInfo, ImportFile } from '../../../shared/api'
+import { useCallback, useEffect, useState } from 'react'
+import type { FolderCheck, GitInfo, ProjectHooks, RecentRepository, RepoInfo, ImportFile } from '../../../shared/api'
+import { HooksDialog } from '../components/HooksDialog'
+import { ScriptsBadge } from '../components/ScriptsBadge'
 import { errorMessage } from '../lib/hooks'
 import { useLanguage } from '../lib/language'
 import { T } from '../../../shared/text'
@@ -31,9 +33,20 @@ export function StartScreen({
   const [recent, setRecent] = useState<RecentRepository[]>([])
   const [pending, setPending] = useState<Pending>({ kind: 'idle' })
 
-  useEffect(() => {
-    void window.reqochet.getRecentRepositories().then(setRecent)
+  // 1.0.5 (the owner): each recent project's scripts (Git hooks), for the badge beside its name
+  const [hooks, setHooks] = useState<Map<string, ProjectHooks>>(new Map())
+  const [asking, setAsking] = useState<ProjectHooks | null>(null)
+  const loadHooks = useCallback((list: RecentRepository[]) => {
+    void Promise.all(list.map((r) => window.reqochet.projectHooks(r.root).catch(() => null))).then((all) =>
+      setHooks(new Map(all.flatMap((h) => (h ? [[h.root, h] as const] : []))))
+    )
   }, [])
+  useEffect(() => {
+    void window.reqochet.getRecentRepositories().then((list) => {
+      setRecent(list)
+      loadHooks(list)
+    })
+  }, [loadHooks])
 
   const openPath = async (path: string): Promise<void> => {
     setPending({ kind: 'busy', label: T.start.checkingFolder })
@@ -159,6 +172,7 @@ export function StartScreen({
                     <span className="recent__name">{r.name}</span>
                     <span className="recent__path">{r.root}</span>
                   </button>
+                  {hooks.get(r.root) && <ScriptsBadge hooks={hooks.get(r.root)!} project={r.name} onClick={() => setAsking(hooks.get(r.root)!)} />}
                   <button type="button" className="icon-btn" aria-label={T.start.forget(r.name)} title={T.start.forgetTooltip} onClick={() => void forget(r.root)}>
                     <Icon name="close" />
                   </button>
@@ -168,6 +182,15 @@ export function StartScreen({
           )}
         </section>
       </div>
+      {asking && (
+        <HooksDialog
+          question={{ root: asking.root, names: asking.names }}
+          onDone={() => {
+            setAsking(null)
+            loadHooks(recent)
+          }}
+        />
+      )}
     </div>
   )
 }

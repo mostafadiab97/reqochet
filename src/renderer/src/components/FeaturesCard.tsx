@@ -2,7 +2,7 @@ import { FEATURE_IDS, PREVIEW_FEATURES } from '../../../shared/features'
 import { T } from '../../../shared/text'
 import { personalChoice, setPersonalFeature, teamTurnedOff, useFeatureVersion } from '../lib/features'
 
-/** Settings → Features: turn a feature off on this PC; shows when the team turned one off. */
+/** Settings → Environment → Features: turn a feature off on this PC; shows when the team turned one off. */
 export function FeaturesCard() {
   useFeatureVersion()
   return (

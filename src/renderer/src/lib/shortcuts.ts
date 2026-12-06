@@ -4,7 +4,8 @@
 /** True when the workspace is visible and no dialog (aria-modal) is open. */
 export function workspaceHasKeyboard(root: HTMLElement | null): boolean {
   if (!root || root.closest('[hidden]')) return false
-  return document.querySelector('[aria-modal="true"]') === null
+  // a dialog kept in the page while closed (the commit window, 1.0.5) sits inside a hidden element and does not count
+  return [...document.querySelectorAll('[aria-modal="true"]')].every((d) => d.closest('[hidden]') !== null)
 }
 
 /** True when the focus is in a control that uses the arrow keys itself (lists, text boxes). */

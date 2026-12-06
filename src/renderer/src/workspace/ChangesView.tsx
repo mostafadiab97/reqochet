@@ -748,39 +748,52 @@ export function ChangesView(props: {
  * author with "Change…", what gets committed, then Commit (and Commit and push). Esc or × closes it.
  */
 function CommitPanel(props: { open: boolean; git: GitState; blocked: string | null; onResult: (r: GitResult) => void; onPush?: () => void; onClose: () => void }) {
-  const ref = useRef<HTMLElement | null>(null)
+  const ref = useRef<HTMLDivElement | null>(null)
   // opened: the keyboard starts in the summary
   useEffect(() => {
     if (props.open) ref.current?.querySelector<HTMLInputElement>('.changes__commit input')?.focus()
   }, [props.open])
+  // 1.0.5 (the owner): a small window in the middle, like "New document" — not a side panel. It stays mounted (hidden)
+  // while the Changes view is open, so a typed message survives closing it (CR104-04).
   return (
-    <aside
-      id="commit-panel"
-      ref={ref}
-      hidden={!props.open}
-      className="editor scroll commit-panel"
-      aria-label={T.changesView.commitLabel}
-      onKeyDown={(e) => {
-        // CR104-05: Esc inside the "Change…" form or a confirmation is left to them
-        if (e.key === 'Escape' && !(e.target as HTMLElement).closest('.changes__identity, .changes__undo')) {
-          e.stopPropagation()
-          props.onClose()
-        }
-      }}
-    >
-      <header className="editor__header">
-        <div className="editor__heading">
-          <h2 className="commit-panel__title">{T.changesView.commitTitle}</h2>
+    <div className="modal" role="presentation" hidden={!props.open}>
+      <div
+        id="commit-panel"
+        ref={ref}
+        className="modal__panel modal__panel--narrow commit-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-label={T.changesView.commitLabel}
+        onKeyDown={(e) => {
+          // CR104-05: Esc inside the "Change…" form or a confirmation is left to them
+          if (e.key === 'Escape' && !(e.target as HTMLElement).closest('.changes__identity, .changes__undo')) {
+            e.stopPropagation()
+            props.onClose()
+          }
+        }}
+      >
+        <header className="modal__header">
+          <h2 className="modal__title">{T.changesView.commitTitle}</h2>
+          <button type="button" className="icon-btn" aria-label={T.common.close} title={T.common.close} onClick={props.onClose}>
+            <Icon name="close" />
+          </button>
+        </header>
+        <div className="modal__body commit-panel__body">
+          {/* with nothing to commit only "Undo last commit" is left here; the view says "No uncommitted changes" once */}
+          <CommitTools
+            state={props.git}
+            blockedReason={props.blocked}
+            // a done commit (or undo) closes the window, like "New document" after Create
+            onResult={(r) => {
+              props.onResult(r)
+              if (r.ok) props.onClose()
+            }}
+            note={T.changesPanel.subtitle}
+            {...(props.onPush ? { onPush: props.onPush } : {})}
+          />
         </div>
-        <button type="button" className="icon-btn" aria-label={T.common.close} title={T.common.close} onClick={props.onClose}>
-          <Icon name="close" />
-        </button>
-      </header>
-      <div className="commit-panel__body">
-        {/* with nothing to commit only "Undo last commit" is left here; the view says "No uncommitted changes" once */}
-        <CommitTools state={props.git} blockedReason={props.blocked} onResult={props.onResult} note={T.changesPanel.subtitle} {...(props.onPush ? { onPush: props.onPush } : {})} />
       </div>
-    </aside>
+    </div>
   )
 }
 

@@ -35,7 +35,33 @@ const raw: Texts = {
     dev: 'dev'
   },
 
+  exportProgress: {
+    title: 'جارٍ التصدير',
+    collect: 'جارٍ تجهيز محتوى الملف…',
+    print: (done: number, total: number) => `جارٍ طباعة الجزء ${done} من ${total}…`,
+    join: 'جارٍ دمج الأجزاء وإضافة أرقام الصفحات…',
+    write: 'جارٍ كتابة الملف…',
+    cancelling: 'جارٍ الإلغاء…',
+    keepWorking: 'الإلغاء يوقف التصدير ولا يُكتب أي ملف.'
+  },
+  hooks: {
+    decideFirst: 'يشغّل هذا المشروع نصوصًا برمجية عند الإيداع أو الدفع أو السحب. قرّر أولًا هل يشغّلها reqochet.',
+    title: 'النصوص البرمجية في هذا المشروع',
+    intro: 'يمكن لـ Git تشغيل نصوص برمجية من المشروع («خطافات Git») عند الإيداع أو الدفع أو السحب، مثلًا لفحص الملفات. تعمل على هذا الحاسوب بصلاحياتك، فلا تشغّلها إلا إذا كنت تثق بالمشروع.',
+    scripts: (names: string) => `النصوص البرمجية: ${names}`,
+    run: 'شغّلها',
+    off: 'لا تشغّلها في reqochet',
+    show: 'أرني النصوص البرمجية',
+    remembered: 'يُحفظ على هذا الحاسوب لهذا المشروع، ويُسأل مجددًا إذا تغيّرت النصوص. غيّره من الإعدادات ← الخصوصية والوصول.',
+    on: 'النصوص مفعّلة',
+    offState: 'النصوص متوقفة',
+    ask: 'النصوص: اسأل',
+    badge: (state: string, project: string) => `${state} — خطافات Git للمشروع ${project}. انقر للتغيير.`,
+    settingsTitle: 'خطافات Git (نصوص المشروع البرمجية)',
+    settingsNone: 'لا يحتوي أي من مشاريعك الأخيرة على خطافات Git.'
+  },
   common: {
+    actionFailed: (message: string) => `تعذّر ذلك: ${message}`,
     loading: 'جارٍ التحميل…',
     checking: 'جارٍ الفحص…',
     cancel: 'إلغاء',
@@ -201,7 +227,7 @@ const raw: Texts = {
       releasesPage: 'صفحة الإصدارات على GitHub',
       releasesHint: 'تفتح صفحة GitHub في متصفح الويب',
       loading: 'جارٍ البحث عن الإصدارات السابقة…',
-      none: 'لا يوجد بعدُ إصدار سابق يمكن الرجوع إليه (الرجوع متاح ابتداءً من الإصدار 0.14.1).',
+      none: 'لا يوجد بعدُ إصدار سابق يمكن الرجوع إليه (الرجوع متاح ابتداءً من الإصدار 0.16.0).',
       listFailed: 'تعذّرت قراءة قائمة الإصدارات (لا اتصال أو تعذّر الوصول إلى GitHub).',
       pick: 'اختر إصدارًا',
       released: (date: string) => `صدر في ${date}`,
@@ -215,10 +241,10 @@ const raw: Texts = {
     features: {
       title: 'الميزات',
       intro: 'أوقِف أي ميزة تسبّب مشكلة — يستمر باقي reqochet في العمل. يُحفظ هذا الاختيار على هذا الجهاز. ويمكن للفريق أيضًا إيقاف ميزة لمستودع واحد (features: في schema.yaml).',
-      names: { branches: 'الفروع (إنشاء، تبديل، مقارنة، سحب من، حذف)', import: 'الاستيراد من Excel وReqIF', export: 'التصدير (Excel وReqIF وCSV وMarkdown)', versions: 'النسخ وخطوط الأساس (السجل، عرض نسخة قديمة، خطوط الأساس)', traceability: 'التتبّع (قواعد التغطية، الثغرات، المصفوفة، الأثر)' } as Record<string, string>,
+      names: { branches: 'الفروع (إنشاء، تبديل، مقارنة، سحب من، حذف)', import: 'الاستيراد من Excel وReqIF', export: 'التصدير (Word وPDF وصفحة ويب وExcel وReqIF وCSV وMarkdown)', versions: 'النسخ وخطوط الأساس (السجل، عرض نسخة قديمة، خطوط الأساس)', traceability: 'التتبّع (قواعد التغطية، الثغرات، المصفوفة، الأثر)' } as Record<string, string>,
       preview: 'معاينة',
       teamOff: 'أوقفها الفريق لهذا المستودع (schema.yaml)',
-      branchesOff: 'الفروع متوقفة (الإعدادات ← الميزات). تبقى التغييرات والسحب والدفع تعمل على الفرع الحالي.'
+      branchesOff: 'الفروع متوقفة (الإعدادات ← البيئة ← الميزات). تبقى التغييرات والسحب والدفع تعمل على الفرع الحالي.'
     },
     report: {
       title: 'الإبلاغ عن مشكلة',
@@ -666,7 +692,7 @@ const raw: Texts = {
     textPlaceholder: 'يجب على النظام أن…',
     linksAfterSave: 'احفظ العنصر أولًا، ثم أضف الروابط.',
     linksLocked: 'احفظ تغييراتك أو تراجع عنها قبل تغيير الروابط.',
-    reload: 'إعادة تحميل النسخة الحالية (تُهمَل تغييراتك)',
+    reload: 'إعادة تحميل النسخة الحالية (تُحفظ نسختك كنسخة يمكنك استعادتها)',
     goneWhileEditing: 'حُذف هذا العنصر من القرص (مثلًا بسحب). انسخ ما تحتاجه منه، ثم أغلقه.',
     deleteAsk: (id: string) => `حذف ${id}؟`,
     removeIncoming: (count: number) => `إزالة ${links(count)} من عناصر أخرى إليه أيضًا`,
@@ -767,7 +793,7 @@ const raw: Texts = {
     pushing: 'جارٍ الدفع',
     switching: 'جارٍ تبديل الفرع',
     changesTooltip: 'ما الذي تغيّر لكل متطلب: تغييراتك غير المودعة (أودِعها هنا)، وآخر سحب، وأي نسختين (Ctrl+Shift+C)',
-    settingsTooltip: '«+ الإعدادات»: تغيّرت إعدادات المشروع أيضًا (schema.yaml — أنواع العناصر والحقول وأنواع الروابط وقواعد التغطية). تُودَع مع تغييرات المتطلبات.',
+    settingsTooltip: '«+ إعدادات المشروع»: تغيّرت إعدادات المشروع أيضًا (schema.yaml — أنواع العناصر والحقول وأنواع الروابط وقواعد التغطية). تُودَع مع تغييرات المتطلبات.',
     pullFirstLabel: 'السحب أولًا؟',
     pullFirstPush: 'السحب أولًا؟ يفشل الدفع ما دام في GitHub إيداعات ليست لديك بعد.',
     pullThenPush: 'السحب أولًا ثم الدفع',
@@ -779,7 +805,7 @@ const raw: Texts = {
     publishPlaceholder: 'https://github.com/you/requirements.git',
     publishAddress: 'عنوان المستودع الفارغ',
     publishRun: 'نشر',
-    changes: (items: number, settings = false) => `التغييرات${items > 0 ? ` (${n(items)})` : ''}${settings ? ' + الإعدادات' : ''}`,
+    changes: (items: number, settings = false) => `التغييرات${items > 0 ? ` (${n(items)})` : ''}${settings ? ' + إعدادات المشروع' : ''}`,
     pull: 'سحب',
     pullN: (behind: number) => `سحب${behind > 0 ? ` (${n(behind)})` : ''}`,
     pullTooltip: 'سحب التغييرات التي دفعها الآخرون',
@@ -1311,6 +1337,7 @@ const raw: Texts = {
   },
 
   merge: {
+    keptTheirMove: (documents: string) => `نقل الطرفان عناصر إلى مستندات بأسماء مختلفة؛ أُبقي الاسم المسحوب (${documents}).`,
     wholeItem: 'العنصر',
     deleted: 'محذوف',
     changed: 'متغيّر',
@@ -1393,6 +1420,16 @@ const raw: Texts = {
     fileUnreadable: 'تعذّرت قراءة هذا الملف.',
     readFailed: (why: string) => `تعذّرت قراءة الملف: \u2068${why}\u2069`,
     notPutBack: (why: string, paths: string[]) => `${why} تعذّرت إعادة هذه الملفات كما كانت: \u2066${paths.join(', ')}\u2069. افحصها قبل المتابعة.`,
+    notARef: (ref: string) => `«${ref}» ليس إيداعًا ولا فرعًا ولا وسمًا في هذا المستودع.`,
+    sheetGone: (sheet: string) => `لم تعد الورقة «${sheet}» موجودة في الملف.`,
+    githubAnswered: (status: number) => `أجاب GitHub بالرمز ${status}.`,
+    badItemId: (id: string) => `لا يصلح «${id}» معرّفًا لعنصر: يجب ألا يحتوي على / \\ : .. أو محارف تحكم.`,
+    badDocumentName: (doc: string) => `لا يصلح «${doc}» اسمًا لمستند.`,
+    renameTargetExists: (to: string, from: string) => `${to} موجود مسبقًا؛ لم يُغيَّر اسم الملف ${from}.`,
+    couldNotRead: (file: string) => `تعذّرت قراءة ${file}.`,
+    notTheItem: (file: string, id: string) => `لا يحتوي ${file} على العنصر ${id}.`,
+    notAnItemPath: (path: string) => `«${path}» ليس ملف عنصر داخل مجلد المتطلبات.`,
+    fixBeforeSaving: (file: string, problem: string) => `تعذّرت قراءة ${file} (${problem})؛ أصلحه قبل الحفظ فوقه.`,
     notPlainFile: 'ليس ملفًا عاديًا (رابط أو مجلد): لم يُقرأ.',
     fileTooLarge: (mb: number) => `الملف أكبر من ${mb} ميغابايت: لم يُقرأ.`,
     noRequirementsFolder: (root: string, missing: string) => `لا يوجد مجلد متطلبات في \u2066${root}\u2069 (ينقص \u2066${missing}\u2069).`,

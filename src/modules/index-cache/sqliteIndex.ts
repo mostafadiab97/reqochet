@@ -338,20 +338,35 @@ export function createSqliteIndexCache(dbFile: string, options: SqliteIndexOptio
    * written to a new file in one go (`VACUUM INTO`) that replaces the cache file. Queries during the build see the
    * database in memory. Any problem: back to the file, and false (the caller builds there as before).
    */
+  /** Windows: a brand-new file is often held a moment by the virus scanner or the search indexer (D-5). */
+  async function renameRetrying(from: string, to: string): Promise<void> {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        renameSync(from, to)
+        return
+      } catch (e) {
+        const code = (e as NodeJS.ErrnoException).code
+        if (attempt >= 5 || (code !== 'EBUSY' && code !== 'EPERM' && code !== 'EACCES')) throw e
+        await new Promise((r) => setTimeout(r, 50 * (attempt + 1)))
+      }
+    }
+  }
+
   async function buildInMemory(build: () => Promise<void>): Promise<boolean> {
     const fileDb = db
     const fileStmt = stmt
     const mem = openDb(':memory:')
     db = mem
     stmt = prepare(mem)
+    // D-5 (review 1.0.4): the temporary copy is removed on any failure, also a half-written one
+    const tmp = `${dbFile}.${process.pid}-${Date.now()}.tmp`
     try {
       await build()
-      const tmp = `${dbFile}.${process.pid}-${Date.now()}.tmp`
       mem.exec(`VACUUM INTO '${tmp.replace(/'/g, "''")}'`)
       fileDb.close()
       for (const side of ['-wal', '-shm']) rmSync(`${dbFile}${side}`, { force: true })
       try {
-        renameSync(tmp, dbFile)
+        await renameRetrying(tmp, dbFile)
       } catch (e) {
         rmSync(tmp, { force: true })
         throw e
@@ -362,6 +377,7 @@ export function createSqliteIndexCache(dbFile: string, options: SqliteIndexOptio
       }
       return true
     } catch {
+      rmSync(tmp, { force: true })
       if (db === mem) {
         mem.close()
         db = fileDb.isOpen ? fileDb : openDb(dbFile)
@@ -414,6 +430,10 @@ export function createSqliteIndexCache(dbFile: string, options: SqliteIndexOptio
     if (full && parsed.length > SYNC_CHUNK && dbFile !== ':memory:' && (await buildInMemory(() => buildChunked(parsed, apply, sig)))) {
       // done: built in memory and written to the file in one go
     } else if (full && parsed.length > SYNC_CHUNK) {
+      // D-4 (review 1.0.4): when the in-memory build fell back, its counts are dropped — the rows are applied again here
+      added = 0
+      updated = 0
+      unreadable = 0
       await buildChunked(parsed, apply, sig)
     } else
       transaction(() => {

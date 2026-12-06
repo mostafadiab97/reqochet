@@ -75,6 +75,32 @@ const SHAPES = {
       <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" />
     </>
   ),
+  // 1.0.5: a project's scripts (Git hooks) — a page with </>, plus a tick, a cross line or a question mark
+  scriptsOn: (
+    <>
+      <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5" />
+      <path d="M14 3v5h5v4" />
+      <path d="m8 12-2 2 2 2" />
+      <path d="m15 16 2 2 4-4" />
+    </>
+  ),
+  scriptsOff: (
+    <>
+      <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+      <path d="M14 3v5h6" />
+      <path d="m10 12-2 2 2 2" />
+      <path d="M3 3l18 18" />
+    </>
+  ),
+  scriptsAsk: (
+    <>
+      <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5" />
+      <path d="M14 3v5h5v2" />
+      <path d="m8 12-2 2 2 2" />
+      <path d="M15.5 14.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.4" />
+      <path d="M18 21h.01" />
+    </>
+  ),
   warning: (
     <>
       <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />

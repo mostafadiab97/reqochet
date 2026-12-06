@@ -95,7 +95,7 @@ export function createGithubUpdater({ enabled, log, holdFile, updateConfigFile }
   const viaApiNow = async (): Promise<boolean> => {
     const { owner, repo } = feedConfig()
     const res = await net.fetch(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/releases?per_page=30`, { headers: { Accept: 'application/vnd.github+json' } })
-    if (!res.ok) throw new Error(`GitHub API answered ${res.status}`)
+    if (!res.ok) throw new Error(T.coreMsg.githubAnswered(res.status))
     const target = newerRelease(parseReleases(await res.json()), app.getVersion())
     if (!target) {
       log.info('Update check through the API: up to date')
@@ -143,7 +143,7 @@ export function createGithubUpdater({ enabled, log, holdFile, updateConfigFile }
     const feed = feedConfig()
     const releasesUrl = `https://api.github.com/repos/${encodeURIComponent(feed.owner)}/${encodeURIComponent(feed.repo)}/releases?per_page=100`
     const res = await net.fetch(releasesUrl, { headers: { Accept: 'application/vnd.github+json' } })
-    if (!res.ok) throw new Error(`GitHub answered ${res.status}`)
+    if (!res.ok) throw new Error(T.coreMsg.githubAnswered(res.status))
     releases = parseReleases(await res.json())
     return revertTargets(releases, app.getVersion())
   }

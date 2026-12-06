@@ -79,7 +79,7 @@ await scenario('E2E health', async (ctx) => {
   await nav.getByRole('button', { name: 'Privacy and access' }).click()
   const privacy = win.getByRole('region', { name: 'Privacy and access' })
   await privacy.waitFor()
-  check((await privacy.getByRole('heading').count()) === 5 && (await privacy.getByText(/never sees your password/).count()) === 1, 'the Privacy page lists what the app reads, keeps, sends and may change')
+  check((await privacy.getByRole('heading').count()) === 6 && (await privacy.getByText(/never sees your password/).count()) === 1, 'the Privacy page lists what the app reads, keeps, sends and may change, and the projects\' Git hooks (1.0.5)')
   await t.shot('health-privacy')
   await nav.getByRole('button', { name: 'Environment' }).click()
   await t.shot('health-4-env')

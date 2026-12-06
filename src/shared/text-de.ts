@@ -16,7 +16,33 @@ export const de: Texts = {
     dev: 'dev'
   },
 
+  exportProgress: {
+    title: 'Exportieren',
+    collect: 'Der Inhalt der Datei wird vorbereitet…',
+    print: (done: number, total: number) => `Teil ${done} von ${total} wird gedruckt…`,
+    join: 'Die Teile werden zusammengefügt, Seitenzahlen kommen dazu…',
+    write: 'Die Datei wird geschrieben…',
+    cancelling: 'Wird abgebrochen…',
+    keepWorking: 'Abbrechen beendet den Export; es wird keine Datei geschrieben.'
+  },
+  hooks: {
+    decideFirst: 'Dieses Projekt führt beim Committen, Pushen oder Pullen Skripte aus. Entscheiden Sie zuerst, ob reqochet sie ausführt.',
+    title: 'Skripte in diesem Projekt',
+    intro: 'Git kann Skripte des Projekts („Git-Hooks“) beim Committen, Pushen oder Pullen ausführen, zum Beispiel um die Dateien zu prüfen. Sie laufen auf diesem PC mit Ihren Rechten – führen Sie sie nur aus, wenn Sie dem Projekt vertrauen.',
+    scripts: (names: string) => `Skripte: ${names}`,
+    run: 'Ausführen',
+    off: 'In reqochet nicht ausführen',
+    show: 'Skripte anzeigen',
+    remembered: 'Für dieses Projekt auf diesem PC gemerkt; neu gefragt, wenn sich die Skripte ändern. Ändern unter Einstellungen → Datenschutz und Zugriff.',
+    on: 'Skripte an',
+    offState: 'Skripte aus',
+    ask: 'Skripte: fragen',
+    badge: (state: string, project: string) => `${state} – Git-Hooks von ${project}. Zum Ändern klicken.`,
+    settingsTitle: 'Git-Hooks (Skripte eines Projekts)',
+    settingsNone: 'Keines Ihrer letzten Projekte hat Git-Hooks.'
+  },
   common: {
+    actionFailed: (message: string) => `Das hat nicht geklappt: ${message}`,
     loading: 'Wird geladen…',
     checking: 'Wird geprüft…',
     cancel: 'Abbrechen',
@@ -182,7 +208,7 @@ export const de: Texts = {
       releasesPage: 'Release-Seite auf GitHub',
       releasesHint: 'Öffnet die GitHub-Seite in Ihrem Webbrowser',
       loading: 'Frühere Versionen werden gesucht…',
-      none: 'Es gibt noch keine frühere Version, zu der Sie zurückgehen könnten (das Zurückgehen funktioniert ab Version 0.14.1).',
+      none: 'Es gibt noch keine frühere Version, zu der Sie zurückgehen könnten (das Zurückgehen funktioniert ab Version 0.16.0).',
       listFailed: 'Die Versionsliste konnte nicht gelesen werden (offline oder GitHub nicht erreichbar).',
       pick: 'Version auswählen',
       released: (date: string) => `veröffentlicht am ${date}`,
@@ -196,10 +222,10 @@ export const de: Texts = {
     features: {
       title: 'Funktionen',
       intro: 'Schalten Sie eine Funktion aus, wenn sie Probleme macht — der Rest von reqochet funktioniert weiter. Diese Auswahl wird auf diesem PC gespeichert. Ein Team kann eine Funktion auch für ein Repository ausschalten (features: in schema.yaml).',
-      names: { branches: 'Branches (erstellen, wechseln, vergleichen, daraus pullen, löschen)', import: 'Import aus Excel und ReqIF', export: 'Export (Excel, ReqIF, CSV, Markdown)', versions: 'Versionen und Baselines (Verlauf, alte Version anzeigen, Baselines)', traceability: 'Rückverfolgbarkeit (Abdeckungsregeln, Lücken, Matrix, Auswirkung)' },
+      names: { branches: 'Branches (erstellen, wechseln, vergleichen, daraus pullen, löschen)', import: 'Import aus Excel und ReqIF', export: 'Export (Word, PDF, Webseite, Excel, ReqIF, CSV, Markdown)', versions: 'Versionen und Baselines (Verlauf, alte Version anzeigen, Baselines)', traceability: 'Rückverfolgbarkeit (Abdeckungsregeln, Lücken, Matrix, Auswirkung)' },
       preview: 'Vorschau',
       teamOff: 'Vom Team für dieses Repository ausgeschaltet (schema.yaml)',
-      branchesOff: 'Branches sind ausgeschaltet (Einstellungen → Funktionen). Änderungen, Pull und Push funktionieren weiter auf dem aktuellen Branch.'
+      branchesOff: 'Branches sind ausgeschaltet (Einstellungen → Umgebung → Funktionen). Änderungen, Pull und Push funktionieren weiter auf dem aktuellen Branch.'
     },
     report: {
       title: 'Problem melden',
@@ -647,7 +673,7 @@ export const de: Texts = {
     textPlaceholder: 'Das System muss…',
     linksAfterSave: 'Speichern Sie zuerst das Element, fügen Sie dann Verknüpfungen hinzu.',
     linksLocked: 'Speichern oder verwerfen Sie Ihre Änderungen, bevor Sie Verknüpfungen ändern.',
-    reload: 'Aktuelle Version neu laden (Ihre Änderungen werden verworfen)',
+    reload: 'Aktuelle Version neu laden (Ihre bleibt als Kopie erhalten, die Sie wiederherstellen können)',
     goneWhileEditing: 'Dieses Element wurde auf dem Datenträger gelöscht (zum Beispiel durch einen Pull). Kopieren Sie, was Sie brauchen, und schließen Sie es dann.',
     deleteAsk: (id: string) => `${id} löschen?`,
     removeIncoming: (count: number) => `Auch die ${count} Verknüpfung(en) entfernen, die andere Elemente darauf haben`,
@@ -748,7 +774,7 @@ export const de: Texts = {
     pushing: 'Push läuft',
     switching: 'Branch wird gewechselt',
     changesTooltip: 'Was sich geändert hat, pro Anforderung: Ihre nicht committeten Änderungen (hier committen), der letzte Pull, beliebige zwei Versionen (Ctrl+Shift+C)',
-    settingsTooltip: '„+ Einstellungen“: Auch die Projekteinstellungen wurden geändert (schema.yaml — Elementtypen, Felder, Verknüpfungstypen, Abdeckungsregeln). Sie werden zusammen mit den Anforderungsänderungen committet.',
+    settingsTooltip: '„+ Projekteinstellungen“: Auch die Projekteinstellungen wurden geändert (schema.yaml — Elementtypen, Felder, Verknüpfungstypen, Abdeckungsregeln). Sie werden zusammen mit den Anforderungsänderungen committet.',
     pullFirstLabel: 'Zuerst pullen?',
     pullFirstPush: 'Zuerst pullen? Ein Push schlägt fehl, solange GitHub Commits hat, die Sie noch nicht haben.',
     pullThenPush: 'Erst pullen, dann pushen',
@@ -760,7 +786,7 @@ export const de: Texts = {
     publishPlaceholder: 'https://github.com/sie/requirements.git',
     publishAddress: 'Adresse des leeren Repositorys',
     publishRun: 'Veröffentlichen',
-    changes: (items: number, settings = false) => `Änderungen${items > 0 ? ` (${items})` : ''}${settings ? ' + Einstellungen' : ''}`,
+    changes: (items: number, settings = false) => `Änderungen${items > 0 ? ` (${items})` : ''}${settings ? ' + Projekteinstellungen' : ''}`,
     pull: 'Pull',
     pullN: (behind: number) => `Pull${behind > 0 ? ` (${behind})` : ''}`,
     pullTooltip: 'Die Commits Ihrer Kollegen holen',
@@ -1297,6 +1323,7 @@ export const de: Texts = {
 
   /** Pull with decisions per requirement and branches (M8). */
   merge: {
+    keptTheirMove: (documents: string) => `Beide Seiten hatten Elemente in unterschiedlich benannte Dokumente verschoben; der geholte Name wurde behalten (${documents}).`,
     wholeItem: 'Das Element',
     deleted: 'Gelöscht',
     changed: 'Geändert',
@@ -1380,6 +1407,16 @@ export const de: Texts = {
     fileUnreadable: 'Diese Datei konnte nicht gelesen werden.',
     readFailed: (why: string) => `Die Datei konnte nicht gelesen werden: ${why}`,
     notPutBack: (why: string, paths: string[]) => `${why} Diese Dateien konnten nicht wiederhergestellt werden: ${paths.join(', ')}. Prüfen Sie sie, bevor Sie weitermachen.`,
+    notARef: (ref: string) => `„${ref}“ ist kein Commit, Branch oder Tag dieses Repositorys.`,
+    sheetGone: (sheet: string) => `Das Blatt „${sheet}“ ist nicht mehr in der Datei.`,
+    githubAnswered: (status: number) => `GitHub antwortete ${status}.`,
+    badItemId: (id: string) => `„${id}“ kann nicht als Element-ID dienen: Sie darf kein / \\ : .. oder Steuerzeichen enthalten.`,
+    badDocumentName: (doc: string) => `„${doc}“ kann nicht als Dokumentname dienen.`,
+    renameTargetExists: (to: string, from: string) => `${to} gibt es schon; die Datei ${from} wurde nicht umbenannt.`,
+    couldNotRead: (file: string) => `${file} konnte nicht gelesen werden.`,
+    notTheItem: (file: string, id: string) => `${file} enthält nicht das Element ${id}.`,
+    notAnItemPath: (path: string) => `„${path}“ ist keine Elementdatei im Anforderungsordner.`,
+    fixBeforeSaving: (file: string, problem: string) => `${file} kann nicht gelesen werden (${problem}); bitte erst reparieren, dann darüber speichern.`,
     notPlainFile: 'Keine einfache Datei (eine Verknüpfung oder ein Ordner): nicht gelesen.',
     fileTooLarge: (mb: number) => `Die Datei ist größer als ${mb} MB: nicht gelesen.`,
     noRequirementsFolder: (root: string, missing: string) => `Kein Anforderungsordner in ${root} (es fehlt ${missing}).`,

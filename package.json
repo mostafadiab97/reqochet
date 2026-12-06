@@ -1,7 +1,7 @@
 {
   "name": "reqochet",
   "productName": "reqochet",
-  "version": "1.0.4-next.4",
+  "version": "1.0.5-next.1",
   "description": "Local, Git-based requirements management tool (proof of concept)",
   "main": "./out/main/index.js",
   "author": "reqochet",
@@ -36,7 +36,7 @@
     "@vitejs/plugin-react": "^6.3.0",
     "@vitest/coverage-v8": "^5.1.0",
     "diff": "^9.0.0",
-    "electron": "^45.3.2",
+    "electron": "^45.6.1",
     "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
     "eslint": "^10.15.0",

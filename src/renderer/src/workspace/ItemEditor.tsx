@@ -29,6 +29,8 @@ export function ItemEditor(props: {
   onSaved: (id: string) => void
   /** A save failed for a reason other than a conflict or invalid input: the window looks for a kept copy (CR102-16). */
   onSaveFailed?: () => void
+  /** 1.0.5: a rescue copy was kept (Reload after a conflict) — the screen shows the kept copies. */
+  onKeptCopy?: () => void
   onDeleted: () => void
   onMoved: () => void
   /** Links were added, removed or confirmed (this item's file or another one changed). */
@@ -463,7 +465,19 @@ export function ItemEditor(props: {
           <p className="notice notice--error" role="alert">
             {status.message}{' '}
             {status.conflict && (
-              <button type="button" className="link-btn" onClick={() => void load()}>
+              <button
+                type="button"
+                className="link-btn"
+                onClick={() =>
+                  // 1.0.5 (the owner, D-7): the typed version is kept as a copy first; the kept-copies window then lists it
+                  void (async () => {
+                    const kept = form ? await window.reqochet.keepRescueCopy(form) : null
+                    if (kept && !kept.ok) return setStatus({ kind: 'error', message: kept.message, conflict: true })
+                    await load()
+                    if (kept?.ok) props.onKeptCopy?.()
+                  })()
+                }
+              >
                 {T.editor.reload}
               </button>
             )}

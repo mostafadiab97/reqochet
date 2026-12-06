@@ -1,6 +1,6 @@
 # reqochet — User Guide
 
-Matches reqochet 1.0 · November 2026 · *reqochet was called ReqMan until version 0.15. The development tool is named reqochet; the release tool is reqochet — they work the same.*
+Matches reqochet 1.0.5 · December 2026 · *reqochet was called ReqMan until version 0.15. The development tool is named reqochet; the release tool is reqochet — they work the same.*
 
 reqochet is a Windows desktop application for writing, structuring and tracing requirements. Every requirement is a
 small text file in your project's own Git repository, so requirements get the same history, branches, reviews and
@@ -263,13 +263,18 @@ sit at the top next to **Close changes**.
 - Take back one part with **↶** (a field, the text, one link), one item with **Discard this item's changes**, chosen
   items with **Discard N chosen**, or everything with **Discard all changes**.
 - **One bar at the top (1.0.4):** what to show, the **Added / Changed / Deleted** filters, **Links** (the changed links
-  instead of the items), the filter box, **All** / **Discard…**, **Commit…** and **Close changes**. The button at the
+  instead of the items), the filter box, **All** / **Discard…**, **Export** (compared versions), **Commit…** and **Close changes**. The button at the
   start of the bar hides or shows the list of changed items; drag the line beside the list (or use ← → on it) to make
   it wider. Both are remembered.
-- **Commit… (1.0.4):** opens a panel at the side, like a new item: a one-line summary, optional details (they become
+- **Commit… (1.0.4; a small window in the middle since 1.0.5):** opens the commit window: a one-line summary, optional details (they become
   the body of the commit message; Ctrl+Enter commits from there too), **Author: …** with **Change…** (sets it for this
   repository only), then **Commit N files** or **Commit N files and push**. Esc or × closes it; what you typed stays.
   Only the `requirements/` folder is committed — never your code.
+- **Scripts of a project (Git hooks, 1.0.5):** reqochet asks before running a project's Git hooks — the first time you
+  commit, push or pull in a project that has them, and again when they change. **Run them**, **Don't run them in
+  reqochet** (your own Git program still runs them) or **Show me the scripts**. The answer is kept on this PC, never in
+  the repository. The home screen shows a badge beside such a project (**Scripts on / off / ask**); click it, or use
+  Settings → Privacy and access, to change the answer.
 
 ### Push
 
@@ -588,7 +593,7 @@ repository, and reqochet is the window that understands them. What you know maps
 | Module / project, document | The repository's requirements (several documents per repository, one folder each — since 0.17) | Start screen → Open |
 | Object / item | Item: a heading, a requirement, a test … | the table and the editor |
 | Object number (1.2.3) | Outline number, calculated from the tree, never stored | column **No.** |
-| Attribute | Field (Status, Priority, Safety level …) | ⚙ → Fields; Settings for the team |
+| Attribute | Field (Status, Priority, Safety level …) | View → Edit fields…; Settings for the team |
 | Object type / item type | Item type | the **Type** column; `schema.yaml` |
 | Link module, link type | Link type (verifies, refines …) — links are stored on the item they start from | editor → Links |
 | Suspect link | Suspect link: the linked item changed after the link was checked — **⚠ suspect** in the Links column | editor → Links: keep or unlink |

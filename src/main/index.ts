@@ -37,7 +37,9 @@ function resolvePaths(): Paths {
     // Windows: %APPDATA%\reqochet\logs and %APPDATA%\reqochet
     logDir: app.getPath('logs'),
     userDir: app.getPath('userData'),
-    packaged: app.isPackaged
+    packaged: app.isPackaged,
+    // 1.0.5: built next to this file (electron.vite.config.mts)
+    exportWorkerFile: join(__dirname, 'exportWorker.js')
   }
 }
 

@@ -1,5 +1,7 @@
 // Where the table's rows come from: a flat, paged list (search/filters) or the document hierarchy (tree).
 // Both fetch from the index only what is needed, so the table behaves the same with 50 or 50,000 items.
+import { errorMessage } from '../../lib/hooks'
+import { showProblem } from '../../lib/problems'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { IndexedItem, ItemQuery } from '../../../../shared/domain'
 
@@ -46,13 +48,21 @@ export function useFlatRows(active: boolean, query: Omit<ItemQuery, 'limit' | 'o
     if (!active) return
     const gen = ++generation.current
     loading.current = new Set([0])
-    void window.reqochet.queryItems({ ...query, limit: PAGE, offset: 0, ...textOpts(fullText) }).then((r) => {
-      if (gen !== generation.current) return
-      setTotal(r.total)
-      onTotal?.(r.total)
-      setPages(new Map([[0, r.items]]))
-      loading.current.delete(0)
-    })
+    window.reqochet.queryItems({ ...query, limit: PAGE, offset: 0, ...textOpts(fullText) }).then(
+      (r) => {
+        if (gen !== generation.current) return
+        setTotal(r.total)
+        onTotal?.(r.total)
+        setPages(new Map([[0, r.items]]))
+        loading.current.delete(0)
+      },
+      (e: unknown) => {
+        // CRS-01 (review 1.0.4): a failed page is asked for again later (not marked loading for good) and said
+        if (gen !== generation.current) return
+        loading.current.delete(0)
+        showProblem(errorMessage(e))
+      }
+    )
     // eslint-disable-next-line react-hooks/exhaustive-deps -- queryKey stands for query
   }, [active, queryKey, dataVersion])
 
@@ -63,11 +73,18 @@ export function useFlatRows(active: boolean, query: Omit<ItemQuery, 'limit' | 'o
       for (let p = Math.floor(first / PAGE); p <= Math.floor(last / PAGE); p++) {
         if (pages.has(p) || loading.current.has(p)) continue
         loading.current.add(p)
-        void window.reqochet.queryItems({ ...query, limit: PAGE, offset: p * PAGE, ...textOpts(fullText) }).then((r) => {
-          if (gen !== generation.current) return
-          loading.current.delete(p)
-          setPages((prev) => new Map(prev).set(p, r.items))
-        })
+        window.reqochet.queryItems({ ...query, limit: PAGE, offset: p * PAGE, ...textOpts(fullText) }).then(
+          (r) => {
+            if (gen !== generation.current) return
+            loading.current.delete(p)
+            setPages((prev) => new Map(prev).set(p, r.items))
+          },
+          (e: unknown) => {
+            if (gen !== generation.current) return
+            loading.current.delete(p)
+            showProblem(errorMessage(e))
+          }
+        )
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- query is fixed for a generation
@@ -107,6 +124,25 @@ export const isOpen = (o: OpenState, id: string): boolean => (o.all ? !o.ids.has
  * The visible rows of the tree, depth-first. Pure (unit-tested): an open parent whose level is not loaded yet
  * yields one "loading" row; a level with more children than loaded ends with a "more" row.
  */
+/**
+ * The outline is fully open, fully closed or mixed (0.23.0: the outline menu greys out the line that would do nothing).
+ * 1.0.5 (T-3): judged by the parents the table shows — after closing every shown parent one by one in an "all open"
+ * outline, it is closed (it said "mixed" before, as the list of exceptions was not empty).
+ */
+export function outlineOf(open: OpenState, rows: readonly Row[]): 'open' | 'closed' | 'mixed' {
+  if (open.ids.size === 0) return open.all ? 'open' : 'closed'
+  let anyOpen = false
+  let anyClosed = false
+  for (const r of rows) {
+    if (r.kind === 'loading' || r.kind === 'more') anyOpen = true
+    else if (r.kind === 'item' && r.item.childCount > 0) {
+      if (isOpen(open, r.item.id)) anyOpen = true
+      else anyClosed = true
+    }
+  }
+  return anyOpen && !anyClosed ? 'open' : !anyOpen ? 'closed' : 'mixed'
+}
+
 export function treeRows(levels: ReadonlyMap<string, Level>, open: OpenState, groups?: readonly DocumentGroup[], closedGroups?: ReadonlySet<string>): Row[] {
   const out: Row[] = []
   const walk = (key: string, depth: number, path: string[]): void => {
@@ -331,6 +367,6 @@ export function useTreeRows(active: boolean, sort: Sort, dataVersion: number, do
   }
 
   // fully open, fully closed or mixed — the outline menu greys out the line that would do nothing (0.23.0)
-  const outline = (): 'open' | 'closed' | 'mixed' => (open.ids.size > 0 ? 'mixed' : open.all ? 'open' : 'closed')
+  const outline = (): 'open' | 'closed' | 'mixed' => outlineOf(open, rows)
   return { rows, levels, outline, isOpen: (id: string) => isOpen(open, id), setOpen, setGroupOpen, ensure, showMore, expandAll, collapseAll, reveal }
 }

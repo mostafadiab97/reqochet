@@ -118,7 +118,7 @@ export function WorkspaceScreen({
   const [showChanges, setShowChanges] = useState(false)
   // theme 1b: the Traceability view takes the table's place like Changes
   const [showTraceState, setShowTrace] = useState(false)
-  // Settings → Features can turn Traceability off (0.25): then its view and the gap counter go
+  // Settings → Environment → Features can turn Traceability off (0.25): then its view and the gap counter go
   const traceOn = useFeature('traceability')
   const showTrace = showTraceState && traceOn
   // the table came from Traceability → Show the gaps: offer the way back (0.20.0 test 3)
@@ -917,6 +917,7 @@ export function WorkspaceScreen({
             onMoved={() => setDataVersion((v) => v + 1)}
             onSaveReady={onSaveReady}
             onSaveFailed={() => lookForKept(true)}
+            onKeptCopy={() => lookForKept(true)}
             reloadToken={dataVersion}
             onLinksChanged={() => void afterChange()}
             onNewChild={(type, parent) => void newItem(type, parent)}

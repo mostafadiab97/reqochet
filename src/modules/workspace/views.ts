@@ -1,11 +1,11 @@
 // Saved views (0.28.0, theme 2 — B-2 a): a name for the table as it is set up now (document, search, filters,
 // sort, columns, rows with text). Personal views stay on this PC; shared views live in the project's
 // requirements/.reqochet/views.yaml and travel through Git with the requirements.
-import { mkdir, readFile } from 'node:fs/promises'
+import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
 import type { SavedView, SavedViews, ViewPlace } from '../../shared/api'
-import { writeFileAtomic } from '../safe-files'
+import { readPlainFile, writeFileAtomic } from '../safe-files'
 import type { WorkspaceContext } from './context'
 import { T } from '../../shared/text'
 
@@ -28,7 +28,8 @@ export function createViewOps(ctx: WorkspaceContext, opts: { userDir: string; ca
    */
   async function read(place: ViewPlace): Promise<{ views: SavedView[]; raw: string | null; entries: unknown[]; data: Record<string, unknown> }> {
     const file = place === 'shared' ? sharedFile() : personalFile(ctx.need().repo.root)
-    const raw = await readFile(file, 'utf8').catch(() => null)
+    // SEC-WP4-03 (1.0.5): a plain file of at most 1 MB, like the other files of a repository (a link is not followed)
+    const raw = await readPlainFile(file, 1_000_000).catch(() => null)
     if (raw === null) return { views: [], raw, entries: [], data: {} }
     try {
       const parsed: unknown = place === 'shared' ? parseYaml(raw) : JSON.parse(raw)
@@ -44,7 +45,7 @@ export function createViewOps(ctx: WorkspaceContext, opts: { userDir: string; ca
   async function write(place: ViewPlace, views: unknown[], rawBefore: string | null, data: Record<string, unknown>): Promise<void> {
     const file = place === 'shared' ? sharedFile() : personalFile(ctx.need().repo.root)
     // the file must still be as it was read (NFR-05): someone may have pulled or edited it meanwhile
-    const now = await readFile(file, 'utf8').catch(() => null)
+    const now = await readPlainFile(file, 1_000_000).catch(() => null)
     if (now !== rawBefore) throw new Error(T.wsMsg.changedMeanwhile)
     if (place === 'personal') {
       await mkdir(join(opts.userDir, 'views'), { recursive: true })

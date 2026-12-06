@@ -16,7 +16,7 @@ import { createBaselineOps } from './baselines'
 import { closeVersion, openVersion, type VersionView } from './versionView'
 import { createTraceabilityOps } from './traceability'
 import { starterRules } from '../schema'
-import { writeXlsx } from '../import-export'
+import { inThisThread, type FormatRunner } from '../import-export'
 import { createCompare } from './compare'
 import { queryAll, syncInfo, withRequired, type Session, type WorkspaceContext } from './context'
 import { createExportOps } from './exporting'
@@ -29,13 +29,15 @@ import { createComfortOps } from './comfort'
 import { createViewOps } from './views'
 import { createLinkOps } from './links'
 import { createSerialQueue } from './queue'
+import { createHookChoices } from './hooks'
 import { createRecentList } from './recent'
 import { createRevertOps } from './revert'
 import { createSchemaFieldOps } from './schemaFields'
 import { compareOutline, createStructureOps, outlineNumbers, planTidy } from './structure'
 import { documentFolders, watchRequirementsFolder } from './watcher'
 import { T } from '../../shared/text'
-import { documentOfPath } from '../../shared/domain'
+import { documentOfPath, type Item } from '../../shared/domain'
+import { serializeItem } from '../items'
 
 export interface WorkspaceDeps {
   store: RepositoryStore
@@ -49,6 +51,8 @@ export interface WorkspaceDeps {
   log: Pick<Logger, 'info' | 'warn' | 'error'>
   /** Watch the requirements folder so refreshes re-read only changed files (default true). */
   watchFiles?: boolean
+  /** 1.0.5: where the heavy part of an export runs (the app: a worker thread); default: this thread. */
+  formats?: FormatRunner
   /** Tells the window something it must see that no single result carries (1.0.3: a flush at the end failed). */
   notify?(message: string): void
 }
@@ -82,6 +86,17 @@ export function createWorkspace(deps: WorkspaceDeps): WorkspaceService {
   /** An old version shown in the table: read calls go to it, writes and Git actions are refused. */
   let viewing: VersionView | null = null
   const versionsDir = join(deps.userDir, 'cache', 'versions')
+  // 1.0.5 (the owner, X-3): the project's Git hooks run only when the user said so (asked before Commit, Push, Pull)
+  const hooks = createHookChoices(deps.userDir, git, (m) => log.warn(m))
+  /** Runs a Commit, Push or Pull after the hooks question is settled; otherwise answers with the question. */
+  const gated = async (s: Session, action: () => Promise<GitResult>): Promise<GitResult> => {
+    const question = await hooks.gate(s.repo.root)
+    if (!question) return action()
+    return { ok: false, message: T.hooks.decideFirst, hooks: question, state: await gitOps.state(s) }
+  }
+  /** Only the open project or one on the recent list (the window cannot name any folder). */
+  const knownProject = async (root: string): Promise<boolean> =>
+    (session !== null && resolve(session.repo.root) === resolve(root)) || (await recent.read()).some((r) => resolve(r.root) === resolve(root))
   // left over from a quit while a version was shown: nothing in there is needed any more
   void rm(versionsDir, { recursive: true, force: true }).catch(() => undefined)
 
@@ -101,6 +116,7 @@ export function createWorkspace(deps: WorkspaceDeps): WorkspaceService {
     store,
     git,
     log,
+    ...(deps.formats ? { formats: deps.formats } : {}),
     need,
     // The index knows where each item's file really is, so an item in a renamed file can still be read and
     // saved in place.
@@ -616,6 +632,14 @@ export function createWorkspace(deps: WorkspaceDeps): WorkspaceService {
     repoInfo: () => info(),
     isOpen: () => session !== null,
     recent: recent.read,
+    projectHooks: async (root: string) => ((await knownProject(root)) ? hooks.status(root) : { root, names: [], state: 'none' as const }),
+    setHookChoice: async (root: string, choice: 'run' | 'off') => {
+      if (!(await knownProject(root))) throw new Error(T.wsMsg.noRepo)
+      const r = await hooks.choose(root, choice)
+      log.info(`Git hooks of ${root}: ${choice === 'run' ? 'run' : 'not run'} in reqochet (${r.names.join(', ')})`)
+      return r
+    },
+    hookFolder: async (root: string) => ((await knownProject(root)) ? hooks.folder(root) : null),
     forgetRecent: (root) => recent.forget(root),
 
     query(asked) {
@@ -680,6 +704,18 @@ export function createWorkspace(deps: WorkspaceDeps): WorkspaceService {
       log.info(`Restored the kept copy ${copy.path} into ${copy.target}`)
       return { ok: true as const, info: info(), id: read.item.id }
     }),
+    // 1.0.5 (the owner, D-7): "Reload" after a conflict keeps the typed version as a kept copy first (listed, restorable)
+    keepRescueCopy: q(async (item: Item) => {
+      const s = need()
+      if (!s.repo.writeKeptCopy) return { ok: false as const, message: T.kept.notRestorable }
+      try {
+        const path = await s.repo.writeKeptCopy(s.repo.itemPath(item.id), serializeItem(item, s.repo.schema))
+        log.info(`Kept the edited version of ${item.id} as ${path} before reloading`)
+        return { ok: true as const, path }
+      } catch (e) {
+        return { ok: false as const, message: (e as Error).message }
+      }
+    }),
     discardKeptCopy: q(async (path: string) => {
       const s = need()
       try {
@@ -718,7 +754,7 @@ export function createWorkspace(deps: WorkspaceDeps): WorkspaceService {
     getMatrix: (req: MatrixRequest) => trace.matrix(reading(), req),
     async exportMatrix(req: MatrixRequest) {
       const sheet = trace.matrixSheet(reading(), req)
-      return { content: await writeXlsx([sheet]), count: sheet.rows.length }
+      return { content: (await (deps.formats ?? inThisThread).run({ kind: 'xlsxSheets', sheets: [sheet] })) as Uint8Array, count: sheet.rows.length }
     },
     renameProjectFolder: q(renameProjectFolder),
     createDocument: q(createDocument),
@@ -732,9 +768,9 @@ export function createWorkspace(deps: WorkspaceDeps): WorkspaceService {
     revertChange: q(revert.revertChange),
 
     gitState: qr(() => gitOps.state(need())),
-    commit: q((message: string) => gitOps.commit(need(), message)),
-    pull: q(() => paused((s) => merging.pull(s))),
-    pullFrom: q((source: string) => paused((s) => merging.pullFrom(s, source))),
+    commit: q((message: string) => gated(need(), () => gitOps.commit(need(), message))),
+    pull: q(() => gated(need(), () => paused((s) => merging.pull(s)))),
+    pullFrom: q((source: string) => gated(need(), () => paused((s) => merging.pullFrom(s, source)))),
     finishPull: q((plan: MergePlan, answers: MergeAnswers) => paused((s) => merging.finishPull(s, plan, answers))),
     listBranches: () => merging.listBranches(need()),
     createBranch: q((name: string) => merging.createBranch(need(), name)),
@@ -780,7 +816,7 @@ export function createWorkspace(deps: WorkspaceDeps): WorkspaceService {
     switchBranch: q((name: string, changes: 'take' | 'discard') => paused((s) => merging.switchBranch(s, name, changes))),
     branchRange: (name: string) => merging.branchRange(need(), name),
     deleteBranch: q((name: string, force: boolean) => merging.deleteBranch(need(), name, force)),
-    push: q(() => gitOps.push(need())),
+    push: q(() => gated(need(), () => gitOps.push(need()))),
     discardChanges: q((paths: string[]) => paused((s) => gitOps.discard(s, paths))),
     setGitIdentity: q((name: string, email: string) => gitOps.setIdentity(need(), name, email)),
     undoLastCommit: q(() => paused((s) => gitOps.undoLastCommit(s))),
@@ -796,7 +832,7 @@ export function createWorkspace(deps: WorkspaceDeps): WorkspaceService {
       await git.addRemote(s.repo.root, 'origin', u)
       gitOps.invalidate()
       log.info(`Added remote origin ${u}`)
-      return gitOps.push(s)
+      return gated(s, () => gitOps.push(s))
     }),
 
     previewImport: (sheet, settings) => importing.preview(sheet, settings),

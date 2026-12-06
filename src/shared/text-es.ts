@@ -14,7 +14,33 @@ export const es: Texts = {
     dev: 'dev'
   },
 
+  exportProgress: {
+    title: 'Exportando',
+    collect: 'Preparando el contenido del archivo…',
+    print: (done: number, total: number) => `Imprimiendo la parte ${done} de ${total}…`,
+    join: 'Uniendo las partes y añadiendo los números de página…',
+    write: 'Escribiendo el archivo…',
+    cancelling: 'Cancelando…',
+    keepWorking: 'Cancelar detiene la exportación; no se escribe ningún archivo.'
+  },
+  hooks: {
+    decideFirst: 'Este proyecto ejecuta scripts al confirmar, enviar o recibir. Decida primero si reqochet los ejecuta.',
+    title: 'Scripts de este proyecto',
+    intro: 'Git puede ejecutar scripts del proyecto («Git hooks») al confirmar, enviar o recibir, por ejemplo para revisar los archivos. Se ejecutan en este PC con sus permisos: ejecútelos solo si confía en el proyecto.',
+    scripts: (names: string) => `Scripts: ${names}`,
+    run: 'Ejecutarlos',
+    off: 'No ejecutarlos en reqochet',
+    show: 'Mostrar los scripts',
+    remembered: 'Se recuerda en este PC para este proyecto; se vuelve a preguntar si los scripts cambian. Cámbielo en Configuración → Privacidad y acceso.',
+    on: 'Scripts activados',
+    offState: 'Scripts desactivados',
+    ask: 'Scripts: preguntar',
+    badge: (state: string, project: string) => `${state} — Git hooks de ${project}. Haga clic para cambiarlo.`,
+    settingsTitle: 'Git hooks (scripts de un proyecto)',
+    settingsNone: 'Ninguno de sus proyectos recientes tiene Git hooks.'
+  },
   common: {
+    actionFailed: (message: string) => `No se pudo hacer: ${message}`,
     loading: 'Cargando…',
     checking: 'Comprobando…',
     cancel: 'Cancelar',
@@ -180,7 +206,7 @@ export const es: Texts = {
       releasesPage: 'Página de versiones en GitHub',
       releasesHint: 'Abre la página de GitHub en su navegador web',
       loading: 'Buscando versiones anteriores…',
-      none: 'Todavía no hay ninguna versión anterior a la que volver (volver atrás funciona desde la versión 0.14.1).',
+      none: 'Todavía no hay ninguna versión anterior a la que volver (volver atrás funciona desde la versión 0.16.0).',
       listFailed: 'No se pudo leer la lista de versiones (sin conexión o GitHub no disponible).',
       pick: 'Elija una versión',
       released: (date: string) => `publicada el ${date}`,
@@ -194,10 +220,10 @@ export const es: Texts = {
     features: {
       title: 'Funciones',
       intro: 'Desactive una función si da problemas; el resto de reqochet sigue funcionando. Esta elección se recuerda en este PC. Un equipo también puede desactivar una función para un repositorio (features: en schema.yaml).',
-      names: { branches: 'Ramas (crear, cambiar, comparar, extraer de, eliminar)', import: 'Importar desde Excel y ReqIF', export: 'Exportar (Excel, ReqIF, CSV, Markdown)', versions: 'Versiones y líneas base (historial, mostrar una versión antigua, líneas base)', traceability: 'Trazabilidad (reglas de cobertura, brechas, matriz, impacto)' } as Record<string, string>,
+      names: { branches: 'Ramas (crear, cambiar, comparar, extraer de, eliminar)', import: 'Importar desde Excel y ReqIF', export: 'Exportar (Word, PDF, página web, Excel, ReqIF, CSV, Markdown)', versions: 'Versiones y líneas base (historial, mostrar una versión antigua, líneas base)', traceability: 'Trazabilidad (reglas de cobertura, brechas, matriz, impacto)' } as Record<string, string>,
       preview: 'Vista previa',
       teamOff: 'Desactivada para este repositorio por el equipo (schema.yaml)',
-      branchesOff: 'Las ramas están desactivadas (Configuración → Funciones). Cambios, Extraer e Insertar siguen funcionando en la rama actual.'
+      branchesOff: 'Las ramas están desactivadas (Configuración → Entorno → Funciones). Cambios, Extraer e Insertar siguen funcionando en la rama actual.'
     },
     report: {
       title: 'Informar de un problema',
@@ -645,7 +671,7 @@ export const es: Texts = {
     textPlaceholder: 'El sistema deberá…',
     linksAfterSave: 'Guarde primero el elemento y después añada vínculos.',
     linksLocked: 'Guarde o descarte sus cambios antes de modificar los vínculos.',
-    reload: 'Recargar la versión actual (se descartan sus cambios)',
+    reload: 'Recargar la versión actual (la suya se guarda como copia que puede restaurar)',
     goneWhileEditing: 'Este elemento se eliminó en el disco (por ejemplo, por una extracción). Copie lo que necesite y después ciérrelo.',
     deleteAsk: (id: string) => `¿Eliminar ${id}?`,
     removeIncoming: (count: number) => `Quitar también los ${count} vínculo(s) que otros elementos tienen hacia él`,
@@ -746,7 +772,7 @@ export const es: Texts = {
     pushing: 'Insertando',
     switching: 'Cambiando de rama',
     changesTooltip: 'Qué cambió, por requisito: sus cambios sin confirmar (confírmelos aquí), la última extracción, dos versiones cualesquiera (Ctrl+Mayús+C)',
-    settingsTooltip: '«+ configuración»: la configuración del proyecto también cambió (schema.yaml: tipos de elemento, campos, tipos de vínculo, reglas de cobertura). Se confirma junto con los cambios de requisitos.',
+    settingsTooltip: '«+ configuración del proyecto»: la configuración del proyecto también cambió (schema.yaml: tipos de elemento, campos, tipos de vínculo, reglas de cobertura). Se confirma junto con los cambios de requisitos.',
     pullFirstLabel: '¿Extraer primero?',
     pullFirstPush: '¿Extraer primero? Insertar falla mientras GitHub tenga confirmaciones que usted aún no tiene.',
     pullThenPush: 'Extraer primero y luego insertar',
@@ -758,7 +784,7 @@ export const es: Texts = {
     publishPlaceholder: 'https://github.com/usted/requisitos.git',
     publishAddress: 'Dirección del repositorio vacío',
     publishRun: 'Publicar',
-    changes: (items: number, settings = false) => `Cambios${items > 0 ? ` (${items})` : ''}${settings ? ' + configuración' : ''}`,
+    changes: (items: number, settings = false) => `Cambios${items > 0 ? ` (${items})` : ''}${settings ? ' + configuración del proyecto' : ''}`,
     pull: 'Extraer',
     pullN: (behind: number) => `Extraer${behind > 0 ? ` (${behind})` : ''}`,
     pullTooltip: 'Obtener las confirmaciones de sus colegas',
@@ -1295,6 +1321,7 @@ export const es: Texts = {
 
   /** Pull with decisions per requirement and branches (M8). */
   merge: {
+    keptTheirMove: (documents: string) => `Ambos lados habían movido elementos a documentos con nombres distintos; se mantuvo el nombre recibido (${documents}).`,
     wholeItem: 'El elemento',
     deleted: 'Eliminado',
     changed: 'Cambiado',
@@ -1378,6 +1405,16 @@ export const es: Texts = {
     fileUnreadable: 'No se pudo leer este archivo.',
     readFailed: (why: string) => `No se pudo leer el archivo: ${why}`,
     notPutBack: (why: string, paths: string[]) => `${why} No se pudieron restaurar estos archivos: ${paths.join(', ')}. Revíselos antes de continuar.`,
+    notARef: (ref: string) => `«${ref}» no es un commit, una rama ni una etiqueta de este repositorio.`,
+    sheetGone: (sheet: string) => `La hoja «${sheet}» ya no está en el archivo.`,
+    githubAnswered: (status: number) => `GitHub respondió ${status}.`,
+    badItemId: (id: string) => `«${id}» no puede ser un ID de elemento: no debe contener / \\ : .. ni caracteres de control.`,
+    badDocumentName: (doc: string) => `«${doc}» no puede ser un nombre de documento.`,
+    renameTargetExists: (to: string, from: string) => `${to} ya existe; no se cambió el nombre del archivo ${from}.`,
+    couldNotRead: (file: string) => `No se pudo leer ${file}.`,
+    notTheItem: (file: string, id: string) => `${file} no contiene el elemento ${id}.`,
+    notAnItemPath: (path: string) => `«${path}» no es un archivo de elemento dentro de la carpeta de requisitos.`,
+    fixBeforeSaving: (file: string, problem: string) => `No se puede leer ${file} (${problem}); corríjalo antes de guardar encima.`,
     notPlainFile: 'No es un archivo normal (es un enlace o una carpeta): no se leyó.',
     fileTooLarge: (mb: number) => `El archivo supera los ${mb} MB: no se leyó.`,
     noRequirementsFolder: (root: string, missing: string) => `No hay carpeta de requisitos en ${root} (falta ${missing}).`,

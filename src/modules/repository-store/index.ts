@@ -111,6 +111,12 @@ export interface RequirementsRepo {
   keptCopies?(opts?: { minAgeMs?: number }): Promise<KeptCopy[]>
   /** Deletes one kept copy; refuses any path that is not a kept copy's name inside the requirements folder. */
   removeKeptCopy?(path: string): Promise<void>
+  /**
+   * 1.0.5 (the owner, D-7): writes `content` as a kept copy of the item file `rel` (`<rel>.<8 hex>.tmp`), the same kind
+   * of copy a save leaves when it cannot finish — so it is listed and can be restored or discarded the same way.
+   * Returns the copy's path inside the requirements folder.
+   */
+  writeKeptCopy?(rel: string, content: string): Promise<string>
 }
 
 export interface FlushReport {

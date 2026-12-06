@@ -197,6 +197,13 @@ export interface GitAdapter {
   init(root: string): Promise<void>
   /** Adds a remote, e.g. origin → https://github.com/… (M7: "Publish to GitHub"). */
   addRemote(root: string, name: string, url: string): Promise<void>
+  /**
+   * 1.0.5 (the owner, X-3): the project's active Git hooks — files in the folder Git takes hooks from (core.hooksPath
+   * respected) that are not Git's `*.sample` examples — and a fingerprint of their names and contents ('' when none).
+   */
+  activeHooks(root: string): Promise<{ dir: string; names: string[]; fingerprint: string }>
+  /** 1.0.5: run Git in this project with its hooks off (an empty hooks folder), or on again. Only reqochet's own calls. */
+  setHooksOff(root: string, off: boolean): void
 }
 
 export { createSystemGitAdapter, GitError, gitTimeSoFar, parseOverwrittenFiles, parseStatusV2, PUSH_BAD_REMOTE, PUSH_NO_UPSTREAM, PUSH_OTHER_NAME, readBlobs }

@@ -240,7 +240,7 @@ async function step4Push() {
     await gitbar.getByRole('button', { name: /^Changes/ }).click()
     // 1.0.4: Commit… in the Changes bar opens the commit panel
     await win.getByRole('region', { name: 'Changes', exact: true }).getByRole('button', { name: 'Commit…' }).click()
-    const commit = win.getByRole('complementary', { name: 'Commit', exact: true })
+    const commit = win.getByRole('dialog', { name: 'Commit', exact: true })
     await commit.getByLabel('Commit message').fill(`Acceptance run ${version}`)
     await commit.getByRole('button', { name: /^Commit \d+ files?$/ }).click()
     await gitbar.locator('.gitbar__notice', { hasText: 'Committed' }).waitFor()

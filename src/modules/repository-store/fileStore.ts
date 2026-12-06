@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { documentOfPath, isKeptCopyPath, KEPT_COPY_PATTERN, type KeptCopy } from '../../shared/domain'
 import { mkdir, open as openFile, readdir, readFile, lstat, stat, writeFile, rmdir } from 'node:fs/promises'
 import { constants } from 'node:fs'
@@ -6,7 +6,7 @@ import { basename, dirname, isAbsolute, join } from 'node:path'
 import { generateId, ITEM_FILE_EXTENSION, parseItemFile, serializeItem, type FieldValue, type Item } from '../items'
 import { isMap, isSeq, parseDocument, type YAMLMap, type YAMLSeq } from 'yaml'
 import { parseSchema, type CoverageRule, type FieldDef } from '../schema'
-import { flushFile, removeFile, renameFile, writeFileAtomic } from '../safe-files'
+import { flushFile, NotReadableError, readPlainFile, removeFile, renameFile, writeFileAtomic } from '../safe-files'
 import { checkRepository } from './checks'
 import { ConflictError } from './errors'
 import { T } from '../../shared/text'
@@ -25,6 +25,11 @@ const ITEMS_DIR = 'items'
 /** The first document of a new project (the requirements folder holds only document folders). */
 export const FIRST_DOCUMENT = 'Specification'
 /** An item file larger than this is reported, not read (a requirement is text). */
+/** schema.yaml is read like an item file: a plain file of at most 1 MB (SEC-WP4-03, 1.0.5). */
+const MAX_SCHEMA_BYTES = 1_000_000
+const readSchema = (file: string): Promise<string> => readPlainFile(file, MAX_SCHEMA_BYTES)
+const schemaProblem = (e: Error): string => ((e as NotReadableError).reason === 'not-plain' ? T.coreMsg.notPlainFile : T.coreMsg.fileTooLarge(MAX_SCHEMA_BYTES / 1_000_000))
+
 const MAX_ITEM_FILE_BYTES = 5_000_000
 /** True when the name can be a document folder: a plain folder name, not hidden. */
 export const isDocumentName = (name: string): boolean =>
@@ -87,9 +92,10 @@ export function createFileRepositoryStore(defaultSchemaFile: string): Repository
     const schemaFile = join(folder, metaDir, SCHEMA_FILE)
     let schemaText: string
     try {
-      schemaText = await readFile(schemaFile, 'utf8')
-    } catch {
-      throw new Error(T.coreMsg.noRequirementsFolder(root, `${REQUIREMENTS_FOLDER}/${META_DIR}/${SCHEMA_FILE}`))
+      schemaText = await readSchema(schemaFile)
+    } catch (e) {
+      if (e instanceof Error && e.name === 'NotReadableError') throw new Error(schemaProblem(e), { cause: e })
+      throw new Error(T.coreMsg.noRequirementsFolder(root, `${REQUIREMENTS_FOLDER}/${META_DIR}/${SCHEMA_FILE}`), { cause: e })
     }
     const { schema, problems: schemaProblems } = parseSchema(schemaText)
     const fieldIds = new Set(schema.fields.map((f) => f.id))
@@ -105,10 +111,10 @@ export function createFileRepositoryStore(defaultSchemaFile: string): Repository
     // An ID becomes a file name: it must be a plain name that stays inside its document. Older or
     // hand-written IDs in other formats are allowed; separators, "..", ":" and control characters are not.
     const defaultPath = (id: string, document?: string): string => {
-      if (!isSafeFileId(id)) throw new Error(`"${id}" cannot be used as an item ID: it must not contain / \\ : .. or control characters.`)
+      if (!isSafeFileId(id)) throw new Error(T.coreMsg.badItemId(id))
       const doc = document ?? defaultDocument
       if (doc === '') return `${id}${ITEM_FILE_EXTENSION}` // a loose item stays loose
-      if (!isDocumentName(doc)) throw new Error(`"${doc}" cannot be used as a document name.`)
+      if (!isDocumentName(doc)) throw new Error(T.coreMsg.badDocumentName(doc))
       return `${doc}/${id}${ITEM_FILE_EXTENSION}`
     }
     // An item's file is normally <document>/<ID>.md, but a file renamed by hand still holds its item: the caller's
@@ -187,7 +193,7 @@ export function createFileRepositoryStore(defaultSchemaFile: string): Repository
       schemaRevision: revisionOf(schemaText),
 
       async writeSchemaFields(fields, expectedRevision) {
-        const current = await readFile(schemaFile, 'utf8')
+        const current = await readSchema(schemaFile)
         if (revisionOf(current) !== expectedRevision) {
           throw new ConflictError('schema.yaml was changed outside reqochet since the repository was opened. Refresh and try again.')
         }
@@ -233,7 +239,7 @@ export function createFileRepositoryStore(defaultSchemaFile: string): Repository
       listDocuments,
 
       async writeSchemaTypes(itemTypes, linkTypes, expectedRevision) {
-        const current = await readFile(schemaFile, 'utf8')
+        const current = await readSchema(schemaFile)
         if (revisionOf(current) !== expectedRevision) {
           throw new ConflictError('schema.yaml was changed outside reqochet since the repository was opened. Refresh and try again.')
         }
@@ -294,7 +300,7 @@ export function createFileRepositoryStore(defaultSchemaFile: string): Repository
       },
 
       async writeSchemaRules(rules, expectedRevision) {
-        const current = await readFile(schemaFile, 'utf8')
+        const current = await readSchema(schemaFile)
         if (revisionOf(current) !== expectedRevision) {
           throw new ConflictError('schema.yaml was changed outside reqochet since the repository was opened. Refresh and try again.')
         }
@@ -395,11 +401,11 @@ export function createFileRepositoryStore(defaultSchemaFile: string): Repository
         // the file keeps its document; a loose file goes into the default document
         const to = defaultPath(id, documentOfPath(from))
         if (from === to) return to
-        if (await exists(join(folder, to))) throw new Error(`${to} already exists; the file ${from} was not renamed.`)
+        if (await exists(join(folder, to))) throw new Error(T.coreMsg.renameTargetExists(to, from))
         const current = await readFile(join(folder, from), 'utf8').catch(() => null)
-        if (current === null) throw new Error(`${from} could not be read.`)
+        if (current === null) throw new Error(T.coreMsg.couldNotRead(from))
         const r = parseItemFile(current, fieldIds)
-        if (!r.ok || r.item.id !== id) throw new Error(`${from} does not contain the item ${id}.`)
+        if (!r.ok || r.item.id !== id) throw new Error(T.coreMsg.notTheItem(from, id))
         await renameFile(join(folder, from), join(folder, to))
         return to
       },
@@ -447,7 +453,7 @@ export function createFileRepositoryStore(defaultSchemaFile: string): Repository
       async writeItem(item, options = {}) {
         // the file this save writes; the conflict check reads that same file (a duplicated ID must not let the
         // check or the write land on the other copy; a new item is checked in its own document)
-        if (options.path !== undefined && !isSafeItemPath(options.path)) throw new Error(`"${options.path}" is not an item file inside the requirements folder.`)
+        if (options.path !== undefined && !isSafeItemPath(options.path)) throw new Error(T.coreMsg.notAnItemPath(options.path))
         const rel = options.path ?? pathOf(item.id, item.document)
         const file = join(folder, rel)
         const current = await readAt(rel)
@@ -464,7 +470,7 @@ export function createFileRepositoryStore(defaultSchemaFile: string): Repository
           }
         }
         // Never overwrite a file a person edited into a state reqochet cannot read: their text would be lost.
-        if (current && !current.ok) throw new Error(`${basename(file)} cannot be read (${current.error}); fix it before saving over it.`)
+        if (current && !current.ok) throw new Error(T.coreMsg.fixBeforeSaving(basename(file), current.error))
         await mkdir(dirname(file), { recursive: true })
         const content = serializeItem(item, schema)
         // flushed only for a single save (the editor's), not for bulk writes (import, change many…) — see writeFileAtomic
@@ -491,6 +497,14 @@ export function createFileRepositoryStore(defaultSchemaFile: string): Repository
           }
         }
         return found.sort((a, b) => (a.date > b.date ? -1 : a.date < b.date ? 1 : 0))
+      },
+
+      async writeKeptCopy(rel, content) {
+        const copy = `${rel}.${randomBytes(4).toString('hex')}.tmp`
+        if (!keptCopyTarget(copy)) throw new Error(T.coreMsg.notKeptCopy(copy))
+        // a new file only (never over another one), in the item's own folder
+        await writeFile(join(folder, copy), content, { encoding: 'utf8', flag: 'wx' })
+        return copy
       },
 
       async removeKeptCopy(path) {

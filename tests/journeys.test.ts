@@ -501,7 +501,8 @@ describe('QA-W20 two PCs, conflicts', { timeout: 180_000 }, () => {
     expect(b.sh('status', '--porcelain').includes('UU ')).toBe(false)
   })
 
-  it.fails('W20-51: both PCs rename the same document differently: pull does not produce two folders with the same items', async () => {
+  // T-3 (fixed in 1.0.5): the pulled side's document name is kept; the copy this side moved is dropped
+  it('W20-51: both PCs rename the same document differently: pull does not produce two folders with the same items', async () => {
     const { a, b } = await twoPcs()
     expect((await a.ws.renameDocument('Spec', 'FromA')).ok).toBe(true)
     await a.ws.commit('a rename')
@@ -514,6 +515,7 @@ describe('QA-W20 two PCs, conflicts', { timeout: 180_000 }, () => {
     const ids = b.ws.query({}).items.map((i) => i.id)
     expect(new Set(ids).size).toBe(ids.length)
     expect(b.sh('status', '--porcelain').includes('UU ')).toBe(false)
+    expect(p.message).toMatch(/pulled name was kept \(FromA\)/)
   })
 
   it('W20-52: B pulls while it has uncommitted edits to the same item: nothing is lost, the app says what to do', async () => {

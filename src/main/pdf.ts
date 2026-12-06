@@ -4,7 +4,8 @@ import { mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { T } from '../shared/text'
-import { type Footer, joinPdfParts, pageHeight } from './pdfJoin'
+import { CanceledError } from './formatWorker'
+import { type Footer, type JoinOptions, joinPdfParts, pageHeight } from './pdfJoin'
 
 /** Chromium's print margins (inches), the same for every part, so the joined pages line up. */
 const MARGINS = { top: 0.6, bottom: 0.7, left: 0.6, right: 0.6 }
@@ -22,7 +23,20 @@ const PT = 0.75
  * Why parts: Chromium's print time grows faster than the document — the owner's PC printed the sandbox's 10,005
  * entries in 58 s of 61 s; printed in parts of 500 items it is about a third (tests/measure-pdf-1.0.3, tools/measure-pdf.mjs).
  */
-export async function htmlToPdf(parts: readonly string[], report?: (line: string) => void): Promise<Uint8Array> {
+export interface PdfOptions {
+  /** Stops between parts (and the join, in its worker) — 1.0.5, the owner: Cancel in the progress window. */
+  signal?: AbortSignal
+  /** Where the work is: the part being printed (done of total), then the join. */
+  progress?: (step: 'print' | 'join', done: number, total: number) => void
+  /** The byte-level join (1.0.5: in a worker thread); default: here. */
+  join?: (printed: Uint8Array[], parts: string[], options: JoinOptions) => Promise<{ pdf: Uint8Array; pages: number }>
+}
+
+export async function htmlToPdf(parts: readonly string[], report?: (line: string) => void, options: PdfOptions = {}): Promise<Uint8Array> {
+  const { signal, progress } = options
+  const stopped = (): void => {
+    if (signal?.aborted) throw new CanceledError()
+  }
   // 1.0.3: each phase is timed into the log (the owner's PC took ~65 s for 10,005 entries, the Windows CI runner ~9 s)
   const start = performance.now()
   const phases: string[] = []
@@ -52,15 +66,20 @@ export async function htmlToPdf(parts: readonly string[], report?: (line: string
     phase(`write HTML (${(parts.reduce((n, h) => n + Buffer.byteLength(h), 0) / 1e6).toFixed(1)} MB, ${parts.length} parts)`)
     const printed: Uint8Array[] = new Array<Uint8Array>(files.length)
     let next = 0
+    let finished = 0
+    progress?.('print', 0, files.length)
     await Promise.all(
       windows.map(async (win) => {
         while (next < files.length) {
+          stopped()
           const k = next++
           await withTimeout(win.loadFile(files[k]!))
           printed[k] = await withTimeout(win.webContents.printToPDF({ pageSize: 'A4', printBackground: true, displayHeaderFooter: false, margins: MARGINS }))
+          progress?.('print', ++finished, files.length)
         }
       })
     )
+    stopped()
     phase('load and print')
     // CR103-08: one Chromium print took its title and language from the page; the joined PDF gets them the same way
     const first = parts[0] ?? ''
@@ -69,13 +88,17 @@ export async function htmlToPdf(parts: readonly string[], report?: (line: string
     const lang = /<html lang="([^"]+)"/.exec(first)?.[1]
     const footer = await printFooterSheet(dir)
     phase('page-number sheet')
+    stopped()
+    progress?.('join', 0, 1)
     let pdf: Uint8Array
     try {
-      // 1.0.4: joined byte by byte (the owner's PC: pdf-lib's join 6 s + save 25 s for 4,411 pages)
-      const joined = joinPdfParts(printed, parts, { title, lang, footer })
+      // 1.0.4: joined byte by byte (the owner's PC: pdf-lib's join 6 s + save 25 s for 4,411 pages); 1.0.5: in a worker
+      const joinOptions: JoinOptions = { ...(title ? { title } : {}), ...(lang ? { lang } : {}), footer }
+      const joined = options.join ? await options.join(printed, [...parts], joinOptions) : joinPdfParts(printed, parts, joinOptions)
       pdf = joined.pdf
       phase(`join with page numbers (${joined.pages} pages, ${(pdf.byteLength / 1e6).toFixed(1)} MB PDF)`)
     } catch (e) {
+      if (e instanceof CanceledError) throw e
       // a PDF this joiner does not know (another Chromium): the slower pdf-lib join, as in 1.0.3
       phases.push(`fast join not possible (${(e as Error).message})`)
       const doc = await joinParts(printed, parts)
