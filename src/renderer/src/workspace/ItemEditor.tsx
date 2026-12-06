@@ -62,6 +62,7 @@ export function ItemEditor(props: {
   /** Links from other items to review after a save changed the type, title or text. */
   const [review, setReview] = useState<{ incoming: LinkInfo[]; before: Item; after: Item } | null>(null)
   const rootRef = useRef<HTMLElement>(null)
+  const rescueFailed = useRef(false)
   const isNew = target.kind === 'draft'
 
   const load = useCallback(async () => {
@@ -471,8 +472,13 @@ export function ItemEditor(props: {
                 onClick={() =>
                   // 1.0.5 (the owner, D-7): the typed version is kept as a copy first; the kept-copies window then lists it
                   void (async () => {
-                    const kept = form ? await window.reqochet.keepRescueCopy(form) : null
-                    if (kept && !kept.ok) return setStatus({ kind: 'error', message: kept.message, conflict: true })
+                    // a copy that cannot be written does not block Reload for good: the second click loads (CR105-08)
+                    const kept = form && !rescueFailed.current ? await window.reqochet.keepRescueCopy(form).catch((e: unknown) => ({ ok: false as const, message: errorMessage(e) })) : null
+                    if (kept && !kept.ok) {
+                      rescueFailed.current = true
+                      return setStatus({ kind: 'error', message: T.editor.rescueFailed(kept.message), conflict: true })
+                    }
+                    rescueFailed.current = false
                     await load()
                     if (kept?.ok) props.onKeptCopy?.()
                   })()

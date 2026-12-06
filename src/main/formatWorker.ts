@@ -28,8 +28,11 @@ const IN_WORKER = new Set<WorkerJob['kind']>(['xlsxItems', 'xlsxSheets', 'pdfJoi
 
 export function createWorkerRunner(workerFile: string, log: { warn(m: string): void }): WorkerRunner {
   const running = new Set<{ worker: Worker; reject: (e: Error) => void }>()
+  // a worker that cannot load its code (e.g. a library not found inside the packed app) — the main thread does the
+  // jobs from then on, so an export never fails because of the worker (CR105-05)
+  let broken = false
   const runJob = <T>(job: WorkerJob): Promise<T> => {
-    if (!IN_WORKER.has(job.kind) || !existsSync(workerFile)) return runWorkerJob(job) as Promise<T>
+    if (broken || !IN_WORKER.has(job.kind) || !existsSync(workerFile)) return runWorkerJob(job) as Promise<T>
     return new Promise<T>((resolve, reject) => {
       let worker: Worker
       try {
@@ -52,7 +55,9 @@ export function createWorkerRunner(workerFile: string, log: { warn(m: string): v
       })
       worker.once('error', (e) => {
         done()
-        reject(e)
+        broken = true
+        log.warn(`Export worker failed (${e.message}); running in the main thread`)
+        runWorkerJob(job).then((r) => resolve(r as T), reject)
       })
       worker.once('exit', (code) => {
         if (running.has(entry)) {

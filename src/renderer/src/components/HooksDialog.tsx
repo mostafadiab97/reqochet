@@ -51,6 +51,7 @@ export function HooksDialog(props: { question: HookQuestion; onDone: (choice: 'r
             </button>
           </p>
           <p className="muted">{tx.remembered}</p>
+          <p className="muted">{tx.cancelHint}</p>
           {error && (
             <p className="error-text" role="alert">
               {error}
@@ -58,10 +59,10 @@ export function HooksDialog(props: { question: HookQuestion; onDone: (choice: 'r
           )}
         </div>
         <footer className="modal__footer actions">
-          <button ref={first} type="button" className="btn btn--primary" disabled={busy} onClick={() => void choose('run')}>
+          <button type="button" className="btn btn--primary" disabled={busy} onClick={() => void choose('run')}>
             {tx.run}
           </button>
-          <button type="button" className="btn" disabled={busy} onClick={() => void choose('off')}>
+          <button ref={first} type="button" className="btn" disabled={busy} onClick={() => void choose('off')}>
             {tx.off}
           </button>
           <button type="button" className="btn" disabled={busy} onClick={() => props.onDone(null)}>

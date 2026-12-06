@@ -170,7 +170,8 @@ export function createWorkspace(deps: WorkspaceDeps): WorkspaceService {
     s.watch?.close()
     s.watch = null
     try {
-      return await run(s)
+      // it may change the files, hooks kept in the project too (SEC-105-02)
+      return await hooks.around(s.repo.root, () => run(s))
     } finally {
       // an action that stopped before its resync changed nothing: just watch again
       if (session === s && !s.watch) rewatch(s)
@@ -526,6 +527,8 @@ export function createWorkspace(deps: WorkspaceDeps): WorkspaceService {
     }
     watch?.take()
     session = { repo, index, isGit, watch, watchedMeta: repo.metaDir, lastSync: syncInfo(stats) }
+    // the stored Git hooks answer holds for every Git call from now on, not only after the next Commit, Push or Pull
+    if (isGit) await hooks.apply(repo.root).catch((e: unknown) => log.warn(`Git hooks check: ${String(e)}`))
     log.info(
       `Opened ${repo.root}: ${stats.files} files, ${stats.added} added / ${stats.updated} updated / ${stats.removed} removed ` +
         `in ${stats.durationMs} ms${stats.full ? ' (full index)' : ''} — phases: project ${tRepo} ms, index+watch ready ${tWatch} ms, synced ${lap()} ms`
@@ -829,10 +832,13 @@ export function createWorkspace(deps: WorkspaceDeps): WorkspaceService {
       const u = url.trim()
       if (!/^(https:\/\/|ssh:\/\/|file:\/\/|git@)[^\s]+$/.test(u)) return { ok: false, message: T.importMsg.badUrl, state: await gitOps.state(s) }
       if ((await git.remotes(s.repo.root)).length > 0) return { ok: false, message: T.importMsg.hasRemote, state: await gitOps.state(s) }
-      await git.addRemote(s.repo.root, 'origin', u)
-      gitOps.invalidate()
-      log.info(`Added remote origin ${u}`)
-      return gated(s, () => gitOps.push(s))
+      // the hooks question comes before anything is changed: asked again, publishing starts cleanly (CR105-03)
+      return gated(s, async () => {
+        await git.addRemote(s.repo.root, 'origin', u)
+        gitOps.invalidate()
+        log.info(`Added remote origin ${u}`)
+        return gitOps.push(s)
+      })
     }),
 
     previewImport: (sheet, settings) => importing.preview(sheet, settings),

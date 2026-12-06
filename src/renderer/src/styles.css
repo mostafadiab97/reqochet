@@ -5571,9 +5571,6 @@ select:not([multiple]) {
 .scripts-badge--off {
   color: var(--rm-color-text-muted);
 }
-.scripts-badge--off span {
-  text-decoration: line-through;
-}
 .scripts-badge--ask {
   border-color: var(--rm-color-warning);
   background: var(--rm-color-warning-bg);

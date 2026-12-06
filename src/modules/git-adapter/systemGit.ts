@@ -2,12 +2,12 @@
 // with exactly the credentials, SSH keys and configuration the user already has.
 // Every call passes arguments as an array (no shell), so file names and messages are never interpreted.
 import { execFile, spawn } from 'node:child_process'
-import { mkdtemp, readdir, readFile, rm, rmdir, writeFile } from 'node:fs/promises'
-import { mkdirSync } from 'node:fs'
-import { createHash } from 'node:crypto'
+import { mkdtemp, readdir, readFile, rm, rmdir, stat, writeFile } from 'node:fs/promises'
+import { existsSync, mkdtempSync } from 'node:fs'
+import { createHash, randomUUID } from 'node:crypto'
 import { removeFile } from '../safe-files'
 import { tmpdir } from 'node:os'
-import { dirname, isAbsolute, join, normalize } from 'node:path'
+import { dirname, isAbsolute, join, normalize, relative } from 'node:path'
 import type { GitInfo } from '../../shared/api'
 import type { CommitInfo, FileChange, GitAdapter, GitRef, GitStatus, MergeCheck, NameStatus, ReflogEntry } from './index'
 
@@ -263,12 +263,68 @@ const checkRemote = (remote: string, args: string[]): string => {
   return remote
 }
 
+/** The hook names Git runs (githooks(5)); any other file in the hooks folder is never run. */
+const GIT_HOOK_NAMES = new Set([
+  'applypatch-msg', 'pre-applypatch', 'post-applypatch', 'pre-commit', 'pre-merge-commit', 'prepare-commit-msg', 'commit-msg',
+  'post-commit', 'pre-rebase', 'post-checkout', 'post-merge', 'pre-push', 'pre-receive', 'update', 'proc-receive',
+  'post-receive', 'post-update', 'reference-transaction', 'push-to-checkout', 'pre-auto-gc', 'post-rewrite',
+  'sendemail-validate', 'fsmonitor-watchman', 'p4-changelist', 'p4-prepare-changelist', 'p4-post-changelist', 'p4-pre-submit',
+  'post-index-change'
+])
+
+const HOOK_FILE_LIMIT = 1024 * 1024
+const HOOK_TREE_LIMIT = 500
+/** A hook file's bytes for the fingerprint — a size limit, and no folder or device read as a file (SEC-105-04). */
+async function readHookFile(file: string): Promise<Buffer> {
+  try {
+    const st = await stat(file)
+    if (!st.isFile()) return Buffer.from('?not-a-file')
+    if (st.size > HOOK_FILE_LIMIT) return Buffer.from(`?large:${st.size}:${st.mtimeMs}`)
+    return await readFile(file)
+  } catch {
+    return Buffer.from('?')
+  }
+}
+/** Every file under a folder kept in the project (sorted, at most HOOK_TREE_LIMIT; links are not followed). */
+async function hookTreeFiles(top: string): Promise<{ files: string[]; truncated: boolean }> {
+  const out: string[] = []
+  let truncated = false
+  const walk = async (dir: string): Promise<void> => {
+    let entries
+    try {
+      entries = await readdir(dir, { withFileTypes: true })
+    } catch {
+      return
+    }
+    for (const e of entries.sort((x, y) => (x.name < y.name ? -1 : x.name > y.name ? 1 : 0))) {
+      if (out.length >= HOOK_TREE_LIMIT) {
+        truncated = true
+        return
+      }
+      const p = join(dir, e.name)
+      if (e.isDirectory()) {
+        if (e.name !== 'node_modules') await walk(p)
+      } else if (e.isFile() || e.isSymbolicLink()) out.push(p)
+    }
+  }
+  await walk(top)
+  return { files: out, truncated }
+}
+
 export function createSystemGitAdapter(run: CommandRunner = defaultRunner): GitAdapter {
-  // 1.0.5 (the owner, X-3): projects whose Git hooks the user chose not to run in reqochet — every Git call reqochet makes
-  // there points hooks at an empty folder; the user's own Git program is not affected
-  const hooksOff = new Set<string>()
-  const noHooksDir = join(tmpdir(), 'reqochet-no-hooks')
-  const hookArgs = (root: string): string[] => (hooksOff.has(normalize(root)) ? ['-c', `core.hooksPath=${noHooksDir}`] : [])
+  // 1.0.5 (the owner, X-3): a project's Git hooks run in reqochet only after the user said "Run them" for it — every
+  // other Git call reqochet makes points hooks at an empty folder (also before the question was answered, after a
+  // restart, and for actions that do not ask, like switching branch); the user's own Git program is not affected
+  const hooksOn = new Set<string>()
+  // a new empty folder of this run's own (made with owner-only rights): a folder of a fixed name in a shared temp
+  // folder could be made first by someone else, with a hook in it (SEC-105-03)
+  let noHooksDir: string | null = null
+  const hookArgs = (root: string): string[] => {
+    if (hooksOn.has(normalize(root))) return []
+    // made again when a temp cleaner removed it (SEC-105R-04)
+    if (noHooksDir === null || !existsSync(noHooksDir)) noHooksDir = mkdtempSync(join(tmpdir(), 'reqochet-no-hooks-'))
+    return ['-c', `core.hooksPath=${noHooksDir}`]
+  }
   const git = (root: string, args: string[], timeoutMs = LOCAL_TIMEOUT, extra: Omit<RunOptions, 'timeoutMs'> = {}): Promise<string> =>
     run('git', [...GIT_CONFIG_ARGS, ...hookArgs(root), '-C', root, ...args], { timeoutMs, ...extra })
   // a list in one repository config value, written in one call
@@ -298,26 +354,35 @@ export function createSystemGitAdapter(run: CommandRunner = defaultRunner): GitA
       const where = (await run('git', [...GIT_CONFIG_ARGS, '-C', root, 'rev-parse', '--git-path', 'hooks'], { timeoutMs: LOCAL_TIMEOUT })).trim()
       const dir = isAbsolute(where) ? where : join(root, where)
       let names: string[]
+      // a network or device path is not read (SEC-105R-03): no hooks found means they stay off in reqochet anyway
+      const remote = /^(\\\\|\/\/)/.test(dir)
       try {
+        if (remote) throw new Error('not read')
         const entries = await readdir(dir, { withFileTypes: true })
-        // active = a file that is not one of Git's examples (*.sample)
-        names = entries.filter((e) => (e.isFile() || e.isSymbolicLink()) && !e.name.endsWith('.sample') && !e.name.startsWith('.')).map((e) => e.name).sort()
+        // active = a file with a name Git runs (examples end in .sample; backups and notes are not hooks)
+        names = entries.filter((e) => (e.isFile() || e.isSymbolicLink()) && GIT_HOOK_NAMES.has(e.name)).map((e) => e.name).sort()
       } catch {
         names = [] // no hooks folder
       }
+      // hooks kept in the project (husky, lefthook: core.hooksPath=.husky/_): a pull can bring new scripts, and the
+      // small wrappers call scripts beside them — so every file under the hooks folder's top folder counts (SEC-105-02)
+      const rel = relative(root, dir)
+      // the project folder itself counts too (SEC-105R-01)
+      const inProject = !rel.startsWith('..') && !isAbsolute(rel) && rel.split(/[\\/]/)[0] !== '.git'
+      const tree = names.length === 0 ? { files: [], truncated: false } : inProject ? await hookTreeFiles(join(root, rel.split(/[\\/]/)[0] ?? '')) : { files: names.map((n) => join(dir, n)), truncated: false }
+      const files = tree.files
       const hash = createHash('sha1')
-      for (const name of names) {
-        hash.update(name).update('\0')
-        hash.update(await readFile(join(dir, name)).catch(() => Buffer.from('?'))).update('\0')
+      // more files than are looked at: a fingerprint that never matches, so the user is always asked (SEC-105R-02)
+      if (tree.truncated) hash.update(randomUUID())
+      for (const file of files) {
+        hash.update(relative(root, file)).update('\0')
+        hash.update(await readHookFile(file)).update('\0')
       }
-      return { dir, names, fingerprint: names.length ? hash.digest('hex') : '' }
+      return { dir, names, fingerprint: names.length ? hash.digest('hex') : '', inProject }
     },
     setHooksOff(root, off) {
-      const key = normalize(root)
-      if (off) {
-        mkdirSync(noHooksDir, { recursive: true })
-        hooksOff.add(key)
-      } else hooksOff.delete(key)
+      if (off) hooksOn.delete(normalize(root))
+      else hooksOn.add(normalize(root))
     },
     async getGitInfo(): Promise<GitInfo> {
       try {
@@ -617,7 +682,9 @@ export function createSystemGitAdapter(run: CommandRunner = defaultRunner): GitA
         if (/already exists/i.test(line)) refused.push(n)
         else other.push(line)
       }
-      if (other.length > 0 || (failure && refused.length === 0)) throw failure ?? new Error(other.join('\n'))
+      // a push that broke off (connection lost) leaves names Git never reported on: those did not reach the remote (CR105-09)
+      const unreported = names.some((n) => !out.includes(`refs/tags/baseline/${n}:`))
+      if (other.length > 0 || (failure && (refused.length === 0 || unreported))) throw failure ?? new Error(other.join('\n'))
       return refused
     },
     // one config value with the names separated by spaces (a baseline name has none): written in one call

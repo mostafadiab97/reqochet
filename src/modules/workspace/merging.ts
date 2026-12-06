@@ -280,8 +280,8 @@ export function createMerging(deps: MergingDeps) {
   /**
    * 1.0.5 (T-3, W20-51): both sides moved the same item files to different documents (both PCs renamed one document
    * differently) — Git keeps both copies, so each item would be there twice. The pulled side's place wins (it may be
-   * shared already); the copy this side moved is dropped. When only this side changed the item's text, that text goes
-   * to the kept place, so nothing typed is lost.
+   * shared already); the copy this side moved is dropped. Changes this side made on the way are merged into the kept
+   * place; when they clash with the pulled ones, both copies stay, so nothing typed is lost.
    */
   async function keepTheirMoves(s: GitSession, p: MergePlan, a: Extract<Analysis, { kind: 'merge' }>): Promise<{ files: Resolved[]; message: string }> {
     if (!a.base) return { files: [], message: '' }
@@ -294,17 +294,30 @@ export function createMerging(deps: MergingDeps) {
     const theirs = movedFrom(await git.diffNameStatus(root, a.base, p.theirs, base))
     const out: Resolved[] = []
     const docs = new Set<string>()
+    const schema = s.repo.schema
+    const fieldIds = new Set(schema.fields.map((f) => f.id))
     let items = 0
     for (const [from, minePath] of mine) {
       const theirPath = theirs.get(from)
       if (!theirPath || theirPath === minePath) continue
-      out.push({ path: minePath, content: null })
       if (ID_FROM_PATH.test(theirPath)) {
-        items++
-        // only this side changed the text on the way: the change goes to the kept place
+        // changes made on the way are merged into the kept place (field by field, as at any pull); when they clash or
+        // cannot be read, both copies stay, so nothing typed is lost (CR105-01, NFR-05)
         const [baseText, myText, theirText] = await Promise.all([git.show(root, a.base, from), git.show(root, p.head, minePath), git.show(root, p.theirs, theirPath)])
-        if (myText !== null && theirText === baseText && myText !== baseText) out.push({ path: theirPath, content: myText })
+        if (myText === null) continue
+        if (myText !== baseText && myText !== theirText) {
+          if (theirText === baseText) out.push({ path: theirPath, content: myText })
+          else {
+            const [b, m, t] = [baseText, myText, theirText].map((x) => (x === null ? null : parseItemFile(x, fieldIds)))
+            if (!b?.ok || !m?.ok || !t?.ok) continue
+            const r = mergeItems(b.item, m.item, t.item, schema)
+            if (r.conflicts.length > 0 || !r.item) continue
+            out.push({ path: theirPath, content: serializeItem(r.item, schema) })
+          }
+        }
+        items++
       }
+      out.push({ path: minePath, content: null })
       docs.add(documentOfPath(theirPath.slice(base === '.' ? 0 : base.length + 1)))
     }
     if (out.length === 0) return { files: [], message: '' }

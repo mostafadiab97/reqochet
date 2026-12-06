@@ -16,7 +16,7 @@ export function createHookChoices(userDir: string, git: Pick<GitAdapter, 'active
     if (choices) return choices
     try {
       const parsed = JSON.parse(await readFile(file, 'utf8')) as unknown
-      choices = parsed && typeof parsed === 'object' ? (parsed as Record<string, Choice>) : {}
+      choices = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, Choice>) : {}
     } catch {
       choices = {}
     }
@@ -37,6 +37,11 @@ export function createHookChoices(userDir: string, git: Pick<GitAdapter, 'active
     return { root, names: found.names, state }
   }
 
+  /** On opening a project: hooks run in every Git call only when the stored answer is "Run them" for these scripts. */
+  async function apply(root: string): Promise<void> {
+    git.setHooksOff(root, (await status(root)).state !== 'on')
+  }
+
   return {
     status,
     /**
@@ -46,9 +51,29 @@ export function createHookChoices(userDir: string, git: Pick<GitAdapter, 'active
     async gate(root: string): Promise<HookQuestion | null> {
       const st = await status(root)
       if (st.state === 'ask') return { root, names: st.names }
-      git.setHooksOff(root, st.state === 'off')
+      git.setHooksOff(root, st.state !== 'on') // 'none' too: a hook added later must not run unasked
       return null
     },
+    /**
+     * Around an action that changes the project's files (pull, switch branch, undo…): hooks kept in the project are off
+     * while it runs (it may bring new scripts), and the answer is checked again afterwards — new or changed scripts
+     * are off until the user is asked (SEC-105-02).
+     */
+    async around<R>(root: string, action: () => Promise<R>): Promise<R> {
+      let inProject = false
+      try {
+        inProject = (await git.activeHooks(root)).inProject === true
+      } catch {
+        // no hooks folder to read: nothing to switch
+      }
+      if (inProject) git.setHooksOff(root, true)
+      try {
+        return await action()
+      } finally {
+        if (inProject) await apply(root).catch((e: unknown) => warn(`Git hooks check: ${String(e)}`))
+      }
+    },
+    apply,
     /** The user's answer for this project, with the fingerprint of the hooks as they are now. */
     async choose(root: string, choice: 'run' | 'off'): Promise<ProjectHooks> {
       const found = await git.activeHooks(root)
@@ -56,7 +81,7 @@ export function createHookChoices(userDir: string, git: Pick<GitAdapter, 'active
       if (found.names.length === 0) delete all[normalize(root)]
       else all[normalize(root)] = { choice, fingerprint: found.fingerprint }
       await writeFileAtomic(file, JSON.stringify(all, null, 2), { mkdir: true }).catch((e: unknown) => warn(`Could not save the Git hooks choice: ${(e as Error).message}`))
-      git.setHooksOff(root, choice === 'off')
+      git.setHooksOff(root, choice !== 'run')
       return status(root)
     },
     /** The folder the scripts are in ("Show me the scripts"). */

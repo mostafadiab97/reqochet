@@ -366,6 +366,9 @@ columns of the table plus hierarchy, full text and links if ticked. Formats:
 | CSV | any tool; opens in Excel (comma-separated, UTF-8) |
 | Markdown | one readable document, e.g. to give to an AI tool |
 
+
+A long export shows a small progress window (the step, and "Printing part n of N" for a PDF) with **Cancel**; the
+window keeps answering meanwhile. Cancel (or Esc) stops it and writes no file — a file is written whole or not at all.
 For Word, PDF and web page you can set the **document name** (the title page; the document shown is the default) and
 add a **traceability table** (every link of the exported items, with suspect links marked). The title page also shows
 the baseline the export was made at ("working copy" when it is not a baseline), the commit, the date and your Git name.
@@ -402,6 +405,8 @@ reqochet keeps what you typed in a copy next to it. A window **A save did not fi
 and whenever the project opens: **Restore it** saves the copy the normal way (it asks again if the file was changed or
 deleted since), **Show the file** opens the folder, **Discard it** deletes the copy (it asks again), **Later** closes
 the window. Until you handle a copy it is listed first in the Problems panel, with **Handle…**.
+The same happens when the item was changed elsewhere while you edited it (1.0.5): **Reload the current version**
+keeps your typed version as such a copy first, so you can restore it or take parts of it.
 
 ---
 

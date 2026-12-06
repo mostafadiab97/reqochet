@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import type React from 'react'
 import type { ExportProgress } from '../../../shared/api'
 import { T } from '../../../shared/text'
 import { useLanguage } from '../lib/language'
@@ -52,22 +53,37 @@ export function ExportProgressWindow() {
         : progress.step === 'write'
           ? tx.write
           : tx.collect
+  const cancel = (): void => {
+    setCancelling(true)
+    void window.reqochet.cancelExport()
+  }
+  // Esc cancels; Tab stays on the window's one button (the Export dialog behind it is not reachable)
+  const onKeyDown = (e: React.KeyboardEvent): void => {
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      e.stopPropagation()
+      if (!cancelling) cancel()
+    } else if (e.key === 'Tab') {
+      e.preventDefault()
+      cancelButton.current?.focus()
+    }
+  }
   const determinate = progress.step === 'print' && !!progress.total
   return (
     // above the dialog that started the export (the Export dialog stays open behind it)
     <div className="modal modal--top" role="presentation">
-      <div className="modal__panel modal__panel--narrow export-progress" role="dialog" aria-modal="true" aria-labelledby="export-progress-title">
+      <div className="modal__panel modal__panel--narrow export-progress" role="dialog" aria-modal="true" aria-labelledby="export-progress-title" onKeyDown={onKeyDown}>
         <header className="modal__header">
           <h2 className="modal__title" id="export-progress-title">
             {tx.title}
           </h2>
         </header>
         <div className="modal__body">
-          <p role="status">{cancelling ? tx.cancelling : label}</p>
+          <p role="status" id="export-progress-status">{cancelling ? tx.cancelling : label}</p>
           {determinate ? (
-            <progress className="export-progress__bar" max={progress.total} value={progress.done ?? 0} aria-label={label} />
+            <progress className="export-progress__bar" max={progress.total} value={progress.done ?? 0} aria-labelledby="export-progress-status" />
           ) : (
-            <progress className="export-progress__bar" aria-label={label} />
+            <progress className="export-progress__bar" aria-labelledby="export-progress-status" />
           )}
           <p className="muted">{tx.keepWorking}</p>
         </div>
@@ -77,10 +93,7 @@ export function ExportProgressWindow() {
             type="button"
             className="btn"
             disabled={cancelling}
-            onClick={() => {
-              setCancelling(true)
-              void window.reqochet.cancelExport()
-            }}
+            onClick={cancel}
           >
             {T.common.cancel}
           </button>

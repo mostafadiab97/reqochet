@@ -15,11 +15,11 @@ const notify = (): void => {
   for (const l of listeners) l()
 }
 
-/** Shows a problem in the banner (the same text twice in a row is shown once). At most three are kept. */
+/** Shows a problem in the banner (each text once: an earlier equal one moves to the end). At most three are kept. */
 export function showProblem(message: string): void {
   const text = message.trim()
   if (!text || problems.at(-1)?.message === text) return
-  problems = [...problems, { id: next++, message: text }].slice(-3)
+  problems = [...problems.filter((p) => p.message !== text), { id: next++, message: text }].slice(-3)
   notify()
 }
 

@@ -352,6 +352,7 @@ describe('QA: renameDocument with Git', () => {
     const hook = join(root, '.git', 'hooks', 'pre-commit')
     await writeFile(hook, '#!/bin/sh\necho no >&2\nexit 1\n')
     await chmod(hook, 0o755)
+    await ws.setHookChoice(root, 'run') // 1.0.5: hooks run only after "Run them"
     const r = await ws.renameDocument('Spec', 'Renamed')
     expect(r.ok).toBe(false)
     expect((await readdir(join(root, 'requirements', 'Spec'))).includes(`${ids[0]}.md`)).toBe(true)

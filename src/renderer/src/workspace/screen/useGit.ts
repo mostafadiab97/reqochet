@@ -88,7 +88,7 @@ export function useGit(opts: { dataVersion: number; dirty: boolean; afterChange:
     setBusy(T.git.pushing)
     setNotice(null)
     try {
-      const r = await window.reqochet.publishToRemote(url)
+      const r = await withHooksAnswer(() => window.reqochet.publishToRemote(url))
       setState(r.state)
       setNotice({ ok: r.ok, message: r.message, ...(r.neutral ? { neutral: true } : {}) })
     } catch (e) {

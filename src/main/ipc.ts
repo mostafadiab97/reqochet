@@ -5,7 +5,7 @@ import { applyWindowMode } from './windowIcon'
 import { htmlToPdf } from './pdf'
 import { app, BrowserWindow, dialog, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
 import { readFileSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import { folderState } from './folderState'
 import { basename, dirname, join } from 'node:path'
 import { Channels, type AppInfo, type ExportFormat, type ExportProgress, type ExportResult, type InvokeMethod, type ReqochetApi } from '../shared/api'
@@ -65,7 +65,11 @@ export function registerIpc(services: Services, paths: Paths): void {
   let exporting: AbortController | null = null
   const saveExport = async (e: IpcMainInvokeEvent, name: string, format: ExportFormat, build: () => Promise<{ content: string | Uint8Array | string[]; count: number }>): Promise<ExportResult> => {
     const controller = new AbortController()
-    exporting?.abort()
+    if (exporting) {
+      // a second export replaces the first: its worker job stops too (CR105-07)
+      exporting.abort()
+      services.exports.cancel()
+    }
     exporting = controller
     const progress = (p: ExportProgress): void => {
       if (!e.sender.isDestroyed()) e.sender.send(Channels.exportProgress, p)
@@ -116,8 +120,11 @@ export function registerIpc(services: Services, paths: Paths): void {
       log.error('Export failed', err)
       return { ok: false, message }
     } finally {
-      if (exporting === controller) exporting = null
-      progress({ step: 'done' })
+      // a replaced export says nothing: the window shows the progress of the one that replaced it
+      if (exporting === controller) {
+        exporting = null
+        progress({ step: 'done' })
+      }
     }
   }
   const today = (): string => {
@@ -344,7 +351,8 @@ export function registerIpc(services: Services, paths: Paths): void {
     setHookChoice: (_e, root, choice) => ws.setHookChoice(v.str(root, 'project', 4096), v.oneOf(choice, ['run', 'off'], 'choice')),
     showHookScripts: async (_e, root) => {
       const dir = await ws.hookFolder(v.str(root, 'project', 4096))
-      if (dir) await shell.openPath(dir)
+      // only a folder is opened: core.hooksPath can name any file, a program too (SEC-105-05)
+      if (dir && (await stat(dir).catch(() => null))?.isDirectory()) await shell.openPath(dir)
     },
     keepRescueCopy: (_e, item) => ws.keepRescueCopy(v.item(item)),
     restoreKeptCopy: (_e, path) => ws.restoreKeptCopy(v.keptCopyPath(path)),
