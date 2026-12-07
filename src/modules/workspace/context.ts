@@ -1,6 +1,7 @@
 // Shared state of the workspace services: the open repository ("session") and small helpers every service
 // uses. Each service file (itemOps, links, structure, schemaFields, exporting, gitOps, compare) receives this
 // context; workspace.ts puts them together behind the single WorkspaceService facade.
+import type { FormatRunner } from '../import-export'
 import type { RepoInfo } from '../../shared/api'
 import type { ItemQuery } from '../../shared/domain'
 import type { GitAdapter } from '../git-adapter'
@@ -25,6 +26,8 @@ export interface WorkspaceContext {
   store: RepositoryStore
   git: GitAdapter
   log: Pick<Logger, 'info' | 'warn' | 'error'>
+  /** 1.0.5: where the heavy part of an export runs (a worker thread in the app); absent: this thread. */
+  formats?: FormatRunner
   /** The open repository; throws when none is open. */
   need(): Session
   /** Opens the repository files with the index as locator, so items in renamed files are found. */

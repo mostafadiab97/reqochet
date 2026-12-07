@@ -3,7 +3,7 @@ import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { createSystemGitAdapter } from '../src/modules/git-adapter'
+import { createSystemGitAdapter, gitTimeSoFar } from '../src/modules/git-adapter'
 import { createSqliteIndexCache } from '../src/modules/index-cache'
 import { createFileRepositoryStore } from '../src/modules/repository-store'
 import { runReleaseSelfTest } from '../src/modules/self-test'
@@ -17,6 +17,7 @@ describe('release self-test', { timeout: 240_000 }, () => {
     const store = createFileRepositoryStore(join(__dirname, '..', 'config', 'default-schema.yaml'))
     const r = await runReleaseSelfTest({
       version: 'test',
+      gitTime: gitTimeSoFar,
       gitVersion: async () => {
         const g = await git.getGitInfo()
         return g.installed ? g.version : null
@@ -28,6 +29,8 @@ describe('release self-test', { timeout: 240_000 }, () => {
     expect(failed).toEqual([])
     expect(r.ok).toBe(true)
     expect(r.steps.length).toBeGreaterThan(12)
+    // 1.0.4: the Git steps say how much of their time was Git
+    expect(r.steps.find((s) => s.name.startsWith('Commit and push'))?.detail).toMatch(/Git: \d+ commands, \d+ ms added up/)
   })
 
   it('reports a failing step and marks the later ones as not run', async () => {

@@ -27,6 +27,10 @@ export function ItemEditor(props: {
   schema: Schema
   target: EditorTarget
   onSaved: (id: string) => void
+  /** A save failed for a reason other than a conflict or invalid input: the window looks for a kept copy (CR102-16). */
+  onSaveFailed?: () => void
+  /** 1.0.5: a rescue copy was kept (Reload after a conflict) — the screen shows the kept copies. */
+  onKeptCopy?: () => void
   onDeleted: () => void
   onMoved: () => void
   /** Links were added, removed or confirmed (this item's file or another one changed). */
@@ -58,6 +62,7 @@ export function ItemEditor(props: {
   /** Links from other items to review after a save changed the type, title or text. */
   const [review, setReview] = useState<{ incoming: LinkInfo[]; before: Item; after: Item } | null>(null)
   const rootRef = useRef<HTMLElement>(null)
+  const rescueFailed = useRef(false)
   const isNew = target.kind === 'draft'
 
   const load = useCallback(async () => {
@@ -183,10 +188,12 @@ export function ItemEditor(props: {
       } else {
         setIssues(r.issues ?? [])
         setStatus({ kind: 'error', message: r.message, conflict: r.reason === 'conflict' })
+        if (r.reason === 'error') props.onSaveFailed?.()
         return false
       }
     } catch (e) {
       setStatus({ kind: 'error', message: errorMessage(e) })
+      props.onSaveFailed?.()
       return false
     }
   }, [form, status.kind, isNew, details, base, props])
@@ -459,7 +466,24 @@ export function ItemEditor(props: {
           <p className="notice notice--error" role="alert">
             {status.message}{' '}
             {status.conflict && (
-              <button type="button" className="link-btn" onClick={() => void load()}>
+              <button
+                type="button"
+                className="link-btn"
+                onClick={() =>
+                  // 1.0.5 (the owner, D-7): the typed version is kept as a copy first; the kept-copies window then lists it
+                  void (async () => {
+                    // a copy that cannot be written does not block Reload for good: the second click loads (CR105-08)
+                    const kept = form && !rescueFailed.current ? await window.reqochet.keepRescueCopy(form).catch((e: unknown) => ({ ok: false as const, message: errorMessage(e) })) : null
+                    if (kept && !kept.ok) {
+                      rescueFailed.current = true
+                      return setStatus({ kind: 'error', message: T.editor.rescueFailed(kept.message), conflict: true })
+                    }
+                    rescueFailed.current = false
+                    await load()
+                    if (kept?.ok) props.onKeptCopy?.()
+                  })()
+                }
+              >
                 {T.editor.reload}
               </button>
             )}

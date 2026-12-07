@@ -10,7 +10,8 @@ import { createElement as h } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { act } from 'react'
 import type { KeyboardEvent } from 'react'
-import { isOpen, type OpenState } from '../../src/renderer/src/workspace/table/rows'
+import { isOpen, outlineOf as realOutlineOf, type OpenState, type Row } from '../../src/renderer/src/workspace/table/rows'
+import type { IndexedItem } from '../../src/shared/domain'
 import { onToolbarKeyDown, rovingToolbar } from '../../src/renderer/src/lib/keys'
 import { MenuButton, type MenuEntry } from '../../src/renderer/src/components/MenuButton'
 import { setLanguage, T } from '../../src/shared/text'
@@ -63,10 +64,11 @@ afterAll(() => {
   if (jsdom) for (const k of ['window', 'document']) delete (globalThis as Record<string, unknown>)[k]
 })
 
-// ---------------------------------------------------------------- outline() states (the rule in rows.ts line 334)
-// outline() is inside a React hook; its rule is "ids.size > 0 → mixed, else all → open, else closed" and setOpen
-// adds/removes ids relative to `all`. The same two rules are replayed here on the exported OpenState + isOpen.
-const outlineOf = (o: OpenState): string => (o.ids.size > 0 ? 'mixed' : o.all ? 'open' : 'closed')
+// ---------------------------------------------------------------- outline() states (rows.ts → outlineOf)
+// 1.0.5 (T-3): the real rule, judged by the parents the table shows (here: three top-level parents A, B, C and a leaf)
+const parent = (id: string, childCount = 2): Row => ({ kind: 'item', item: { id, childCount } as unknown as IndexedItem, depth: 0, path: [] })
+const shown: Row[] = [parent('A'), parent('B'), parent('C'), parent('L', 0)]
+const outlineOf = (o: OpenState): string => realOutlineOf(o, shown)
 const setOpenOn = (prev: OpenState, id: string, value: boolean): OpenState => {
   const ids = new Set(prev.ids)
   if (value !== prev.all) ids.add(id)
@@ -102,14 +104,9 @@ describe('outline state transitions', () => {
     o = setOpenOn(setOpenOn(o, 'A', false), 'A', false)
     expect(outlineOf(o)).toBe('closed')
   })
-  it('the source still holds the rule this replay assumes', async () => {
-    const { readFileSync } = await import('node:fs')
-    const src = readFileSync('src/renderer/src/workspace/table/rows.ts', 'utf8')
-    expect(src).toContain("open.ids.size > 0 ? 'mixed' : open.all ? 'open' : 'closed'")
-  })
-  // Defect: after closing every node by hand in an "all open" outline the table is fully closed, yet the state is
-  // still "mixed" (the ids set is not empty), so Collapse all stays enabled and Expand all too — harmless but untidy.
-  it.fails('closing every node one by one is not reported as mixed (needs the node count; outline() has none)', () => {
+  // T-3 (fixed in 1.0.5): after closing every node by hand in an "all open" outline the table is fully closed, and
+  // the state says so (it said "mixed", so Collapse all stayed enabled)
+  it('closing every node one by one is not reported as mixed', () => {
     let o: OpenState = { all: true, ids: new Set() }
     for (const id of ['A', 'B', 'C']) o = setOpenOn(o, id, false)
     expect(outlineOf(o)).toBe('closed')

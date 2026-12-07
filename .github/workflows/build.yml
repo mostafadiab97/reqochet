@@ -36,6 +36,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           node tools/check-privacy.mjs .
+          node tools/check-no-scripts.mjs .
           # the secrets scanner: downloaded with gh (signed in with this run's token, so no anonymous rate limit), retried;
           # a failed download stops the step with a clear message (8 Nov 2026: curl got an answer that was not a zip)
           for attempt in 1 2 3; do
@@ -74,6 +75,12 @@ jobs:
       - run: npm run check
       - name: Performance tests (10,000 items; 50,000 runs for releases)
         run: npm run test:perf
+      # 1.0.3 measurements (bulk-write flush, SQLite page cache): test builds only — public `next` and `measure-*`
+      - name: Measurements (test builds only)
+        if: github.ref_name == 'next' || startsWith(github.ref_name, 'measure-')
+        env:
+          MEASURE: '1'
+        run: npx vitest run --no-file-parallelism --reporter=verbose tests/measure-flush-1.0.3.test.ts tests/measure-index-1.0.3.test.ts tests/measure-index-build-1.0.4.test.ts
       - name: End-to-end scenarios (drive the real app)
         run: |
           npm run build

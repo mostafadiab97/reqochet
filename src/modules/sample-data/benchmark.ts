@@ -1,4 +1,5 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { randomBytes } from 'node:crypto'
+import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createSqliteIndexCache } from '../index-cache'
@@ -8,6 +9,12 @@ import { generateItems } from './generate'
 export interface BenchmarkResult {
   items: number
   writeMs: number
+  /**
+   * 1.0.4: the same disk, plain files written the simplest way (temp file + rename, no reqochet checks), for comparison:
+   * when this is as slow per file as the item files, the time goes to the PC (disk, antivirus), not to reqochet.
+   */
+  plainFiles: number
+  plainWriteMs: number
   firstIndexMs: number
   /** Re-sync with nothing changed (what happens every time a repository is reopened). */
   resyncMs: number
@@ -20,6 +27,25 @@ const time = async <T>(fn: () => Promise<T> | T): Promise<[T, number]> => {
   const t = performance.now()
   const r = await fn()
   return [r, Math.round((performance.now() - t) * 10) / 10]
+}
+
+const PLAIN_FILES = 1000
+
+/** 1.0.1's write, without any check: what a file costs on this PC (32 at a time, like the item files). */
+async function writePlainFiles(folder: string, count: number): Promise<void> {
+  await mkdir(folder, { recursive: true })
+  const content = `---\nid: PLAIN\ntitle: ${'x'.repeat(60)}\n---\n\n${'Plain text for the comparison write. '.repeat(16)}\n`
+  let next = 0
+  await Promise.all(
+    Array.from({ length: 32 }, async () => {
+      while (next < count) {
+        const file = join(folder, `F-${next++}.md`)
+        const tmp = `${file}.${randomBytes(4).toString('hex')}.tmp`
+        await writeFile(tmp, content, 'utf8')
+        await rename(tmp, file)
+      }
+    })
+  )
 }
 
 /**
@@ -42,6 +68,8 @@ export async function runDataBenchmark(store: RepositoryStore, count: number): P
         })
       )
     })
+    const plainFiles = Math.min(count, PLAIN_FILES)
+    const [, plainWriteMs] = await time(() => writePlainFiles(join(root, 'plain'), plainFiles))
     const cache = createSqliteIndexCache(join(root, 'cache.sqlite'))
     try {
       const [, firstIndexMs] = await time(() => cache.sync(repo))
@@ -76,6 +104,8 @@ export async function runDataBenchmark(store: RepositoryStore, count: number): P
       return {
         items: count,
         writeMs,
+        plainFiles,
+        plainWriteMs,
         firstIndexMs,
         resyncMs,
         slowestQueryMs: Math.max(...queries.map((q) => q.ms)),

@@ -7,7 +7,7 @@ import { autoUpdater } from 'electron-updater'
 import { parse as parseYaml } from 'yaml'
 import type { UpdateStatus } from '../../shared/api'
 import type { UpdateService } from './index'
-import { checkInstaller, isOwnReleaseUrl, listedSize, MAX_CHECKSUMS_BYTES, MAX_INSTALLER_BYTES, readCapped, releaseTagOf, newerRelease, parseReleases, revertTargets, type ReleaseInfo } from './versions'
+import { checkInstaller, isOwnReleaseUrl, isPrivateDevFeed, shortError, listedSize, MAX_CHECKSUMS_BYTES, MAX_INSTALLER_BYTES, readCapped, releaseTagOf, newerRelease, parseReleases, revertTargets, type ReleaseInfo } from './versions'
 import { T } from '../../shared/text'
 
 interface Deps {
@@ -21,6 +21,7 @@ interface Deps {
 }
 
 const SIX_HOURS = 6 * 60 * 60 * 1000
+
 
 export function createGithubUpdater({ enabled, log, holdFile, updateConfigFile }: Deps): UpdateService {
   // Going back to an earlier version (0.14.1) writes a hold file first, so the installed older version does not update
@@ -50,7 +51,7 @@ export function createGithubUpdater({ enabled, log, holdFile, updateConfigFile }
     // Release feed: GitHub Releases configured in electron-builder.yml ("publish").
     autoUpdater.autoDownload = true
     autoUpdater.autoInstallOnAppQuit = true
-    autoUpdater.logger = { info: (m) => log.info(`Updater: ${m}`), warn: (m) => log.warn(`Updater: ${m}`), error: (m) => log.error(`Updater: ${m}`), debug: () => {} }
+    autoUpdater.logger = { info: (m) => log.info(`Updater: ${shortError(m)}`), warn: (m) => log.warn(`Updater: ${shortError(m)}`), error: (m) => log.error(`Updater: ${shortError(m)}`), debug: () => {} }
     autoUpdater.on('checking-for-update', () => set({ state: 'checking' }))
     autoUpdater.on('update-not-available', () => set({ state: 'up-to-date', checkedAt: new Date().toISOString() }))
     autoUpdater.on('update-available', (info) => set({ state: 'downloading', version: info.version, percent: 0 }))
@@ -59,7 +60,8 @@ export function createGithubUpdater({ enabled, log, holdFile, updateConfigFile }
     })
     autoUpdater.on('update-downloaded', (info) => set({ state: 'ready', version: info.version }))
     autoUpdater.on('error', (e) => {
-      log.error('Update check failed', e)
+      // one line (electron-updater's own error lines are cut to one line too: they repeated every header of the answer)
+      log.error(`Update check failed: ${shortError(e)}`)
       // the releases feed failed (8 Nov 2026: GitHub answered it with 502 for hours): ask GitHub's API instead, once
       if (!triedApi) {
         triedApi = true
@@ -93,7 +95,7 @@ export function createGithubUpdater({ enabled, log, holdFile, updateConfigFile }
   const viaApiNow = async (): Promise<boolean> => {
     const { owner, repo } = feedConfig()
     const res = await net.fetch(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/releases?per_page=30`, { headers: { Accept: 'application/vnd.github+json' } })
-    if (!res.ok) throw new Error(`GitHub API answered ${res.status}`)
+    if (!res.ok) throw new Error(T.coreMsg.githubAnswered(res.status))
     const target = newerRelease(parseReleases(await res.json()), app.getVersion())
     if (!target) {
       log.info('Update check through the API: up to date')
@@ -113,8 +115,16 @@ export function createGithubUpdater({ enabled, log, holdFile, updateConfigFile }
     return { owner: feed.owner, repo: feed.repo }
   }
 
+  const privateFeed = (): boolean => {
+    try {
+      return isPrivateDevFeed(feedConfig().repo)
+    } catch {
+      return false
+    }
+  }
+
   const checkNow = async (): Promise<void> => {
-    if (!enabled || held || fallbackRunning) return // the API fallback is still working
+    if (!enabled || held || fallbackRunning || privateFeed()) return // the API fallback is still working
     // every check starts with the normal releases feed again
     triedApi = false
     if (feedChanged) {
@@ -133,7 +143,7 @@ export function createGithubUpdater({ enabled, log, holdFile, updateConfigFile }
     const feed = feedConfig()
     const releasesUrl = `https://api.github.com/repos/${encodeURIComponent(feed.owner)}/${encodeURIComponent(feed.repo)}/releases?per_page=100`
     const res = await net.fetch(releasesUrl, { headers: { Accept: 'application/vnd.github+json' } })
-    if (!res.ok) throw new Error(`GitHub answered ${res.status}`)
+    if (!res.ok) throw new Error(T.coreMsg.githubAnswered(res.status))
     releases = parseReleases(await res.json())
     return revertTargets(releases, app.getVersion())
   }
@@ -142,7 +152,11 @@ export function createGithubUpdater({ enabled, log, holdFile, updateConfigFile }
     start(onStatus) {
       notify = onStatus
       if (!enabled) return
-      void checkNow()
+      // the interval runs in any case (CR104-10): checkNow itself skips the private feed
+      if (privateFeed()) {
+        log.info(`Updates: ${T.coreMsg.devToolUpdates}`)
+        set({ state: 'disabled', reason: T.coreMsg.devToolUpdates })
+      } else void checkNow()
       setInterval(() => void checkNow(), SIX_HOURS).unref()
     },
     checkNow,

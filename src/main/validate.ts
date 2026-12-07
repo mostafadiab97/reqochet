@@ -1,6 +1,7 @@
 // Input checks for every call that arrives from the window. The window is the app's own code, so
 // this is about robustness: a wrong value is refused with a clear message instead of reaching a file write.
 // Each function either returns a clean value of the expected type or throws.
+import { isKeptCopyPath } from '../shared/domain'
 import type { CoverageRule, CreateBaselineRequest, ExportItemsRequest, FieldDef, ImportSettings, ImportTarget, Item, ItemQuery, ItemsChange, ItemTypeDef, SavedView, LinkTypeDef, Link, LinkDecision, MatrixRequest, MergeAnswers, MergeChoice, MergePlan, RevertPart, SortKey, ThemeOverrides } from '../shared/api'
 
 const MAX = 4096
@@ -47,7 +48,15 @@ export function text(v: unknown, what: string, max = MAX_TEXT): string {
   return v
 }
 
+/** A kept copy's path (CR102-16): relative to the requirements folder, with a kept copy's name; the core checks again. */
+export function keptCopyPath(v: unknown): string {
+  const p = str(v, 'kept copy', 500)
+  if (!isKeptCopyPath(p)) throw new Error('Invalid kept copy')
+  return p
+}
+
 /** Optional string: missing or empty → undefined. */
+
 export function optStr(v: unknown, what: string): string | undefined {
   if (v === undefined || v === null || v === '') return undefined
   return str(v, what)

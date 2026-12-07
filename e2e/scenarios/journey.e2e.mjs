@@ -152,16 +152,47 @@ await scenario('E2E journey', async (ctx) => {
 
   // drag it back out to the top level: drop on the empty space below the rows
   const area = await win.locator('.table__scroll').boundingBox()
-  await rowOf(stkId).dragTo(win.locator('.table__scroll'), { targetPosition: { x: 300, y: area.height - 12 } })
-  // wait for the move itself, not a fixed time (failed on the Windows runner after 600 ms — 0.21.2)
-  for (let k = 0; k < 50 && /^parent:/m.test(fileOf('Comfortable temperature')); k++) await win.waitForTimeout(100)
+  // wait for the move itself, not a fixed time (failed on the Windows runner after 600 ms — 0.21.2); 1.0.4: tried once
+  // more if nothing moved (failed once with two scenarios running at a time)
+  for (let attempt = 0; attempt < 2 && /^parent:/m.test(fileOf('Comfortable temperature')); attempt++) {
+    await rowOf(stkId).dragTo(win.locator('.table__scroll'), { targetPosition: { x: 300, y: area.height - 12 } })
+    for (let k = 0; k < 50 && /^parent:/m.test(fileOf('Comfortable temperature')); k++) await win.waitForTimeout(100)
+  }
   check(!/^parent:/m.test(fileOf('Comfortable temperature')), 'drop below the rows: back to the top level')
   // drop on the upper edge of a row: placed before it
   const target = await rowOf(infoId).boundingBox()
-  await rowOf(stkId).dragTo(rowOf(infoId), { targetPosition: { x: 300, y: 3 } })
-  await win.waitForTimeout(600)
-  const top = await win.locator('.table__row[aria-level="1"] .table__text').allTextContents()
-  check(target !== null && top[0] === 'Comfortable temperature' && top[1] === 'Chapter 1 — Heating', 'drop on the upper edge: placed before that row')
+  // 1.0.4: waited for the new order (up to 5 s) and tried once more if nothing moved — a fixed 600 ms failed under load
+  const topRows = () => win.locator('.table__row[aria-level="1"] .table__text').allTextContents()
+  let top = []
+  // T-2 (review 1.0.4): failed under full-suite load even with a retry — the rows were still moving after the drop
+  // before (the target's box changed between measuring and dropping). Now: wait until the target stands still, then
+  // drag by hand in small steps to its upper edge, measured just before the drop.
+  const still = async (locator) => {
+    let last = null
+    for (let k = 0; k < 40; k++) {
+      const box = await locator.boundingBox()
+      if (box && last && Math.abs(box.y - last.y) < 0.5 && Math.abs(box.height - last.height) < 0.5) return box
+      last = box
+      await win.waitForTimeout(100)
+    }
+    return last
+  }
+  for (let attempt = 0; attempt < 2 && top[0] !== 'Comfortable temperature'; attempt++) {
+    const from = await still(rowOf(stkId))
+    await win.mouse.move(from.x + 300, from.y + from.height / 2)
+    await win.mouse.down()
+    const to = await still(rowOf(infoId))
+    await win.mouse.move(to.x + 300, to.y + to.height / 2, { steps: 8 })
+    await win.mouse.move(to.x + 300, to.y + 3, { steps: 4 })
+    await win.waitForTimeout(150)
+    await win.mouse.up()
+    for (let k = 0; k < 50; k++) {
+      top = await topRows()
+      if (top[0] === 'Comfortable temperature') break
+      await win.waitForTimeout(100)
+    }
+  }
+  check(target !== null && top[0] === 'Comfortable temperature' && top[1] === 'Chapter 1 — Heating', `drop on the upper edge: placed before that row (${top.slice(0, 3).join(' | ')})`)
 
   console.log('Step 3 — filter the table and open an item')
   await outline(win, 'Expand all')
@@ -361,7 +392,12 @@ await scenario('E2E journey', async (ctx) => {
   check((await gitbar.locator('.gitbar__branch').textContent()).includes('main'), 'Git bar shows the branch')
   check((await gitbar.textContent()).includes('not pushed yet'), '…and that it is not on the remote yet')
   const changesView = win.getByRole('region', { name: 'Changes', exact: true })
-  const changes = win.getByRole('complementary', { name: 'Commit' })
+  // 1.0.4 (the owner): Commit… in the bar opens the commit panel beside the changes
+  const changes = win.getByRole('dialog', { name: 'Commit', exact: true })
+  const openCommit = async () => {
+    if (!(await changes.isVisible())) await changesView.getByRole('button', { name: 'Commit…' }).click()
+    await changes.getByLabel('Commit message').waitFor()
+  }
   const openChanges = async () => {
     if (!(await changesView.isVisible())) await gitbar.getByRole('button', { name: /^Changes/ }).click()
     await changesView.getByLabel('Show', { exact: true }).waitFor()
@@ -380,12 +416,17 @@ await scenario('E2E journey', async (ctx) => {
   await win.emulateMedia({ colorScheme: 'dark' })
   await shot('10-changes-view-dark')
   await win.emulateMedia({ colorScheme: 'light' })
+  await openCommit()
+  await shot('10-commit-panel')
   await changes.getByLabel('Commit message').fill('First requirements for the thermostat')
+  // a one-line summary and optional details — one commit message (summary, blank line, details)
+  await changes.getByLabel('Details (optional)').fill('Agreed in the kick-off meeting.')
   await changes.getByRole('button', { name: /^Commit \d+ files?$/ }).click()
   await gitbar.locator('.gitbar__notice', { hasText: 'Committed' }).waitFor()
   await changesView.getByText('No uncommitted changes').waitFor()
   await closeChanges()
   check(gitIn(repo, 'log', '--format=%an %s').trim() === 'Alice First requirements for the thermostat', 'commit made with the message and author')
+  check(gitIn(repo, 'log', '-1', '--format=%b').trim() === 'Agreed in the kick-off meeting.', 'the details become the body of the commit message')
   check(gitIn(repo, 'status', '--porcelain', '--', 'requirements').trim() === '', 'nothing left uncommitted under requirements/')
   await gitbar.getByRole('button', { name: /^Push/ }).click()
   await gitbar.locator('.gitbar__notice', { hasText: 'Pushed' }).waitFor()
@@ -435,6 +476,7 @@ await scenario('E2E journey', async (ctx) => {
   await save()
   check(await gitbar.getByRole('button', { name: 'Pull' }).isEnabled(), 'Pull is available again after saving')
   await openChanges()
+  await openCommit()
   await changes.getByLabel('Commit message').fill('Alice renames the need')
   await changes.getByRole('button', { name: /^Commit 1 file$/ }).click()
   await gitbar.locator('.gitbar__notice', { hasText: 'Committed' }).waitFor()
@@ -537,7 +579,7 @@ await scenario('E2E journey', async (ctx) => {
   check((await detail.locator('.diff__row', { hasText: 'Status' }).textContent()).includes('Review'), 'detail: Status Draft → Review')
   check((await detail.locator('.diff__revert').count()) === 0, 'no ↶ arrows outside uncommitted changes (read-only)')
   check((await detail.textContent()).includes('Text, Status'), 'the change says what changed: Text, Status')
-  check((await win.getByRole('complementary', { name: 'Commit' }).count()) === 0 && (await compare.getByRole('button', { name: 'Export CSV' }).count()) === 1, 'D-19c: no side panel; Export at the top')
+  check((await compare.getByRole('button', { name: 'Commit…' }).count()) === 0 && (await compare.getByRole('button', { name: 'Export CSV' }).count()) === 1, 'D-19c: no Commit for compared versions; Export in the bar')
   await shot('13-compare')
 
   // whole history: first commit → working folder, with links
@@ -549,8 +591,9 @@ await scenario('E2E journey', async (ctx) => {
   await win.waitForTimeout(300)
   const all = await changedItems.locator('.compare__file').count()
   check(all >= 2, `custom range lists the items changed since the first commit (${all})`)
-  await compare.getByRole('tab', { name: /^Links/ }).click()
-  check((await compare.getByRole('tab', { name: /^Links/ }).textContent()).match(/\((\d+)\)/) !== null, 'Links tab shows the link changes')
+  // 1.0.4: the Links filter in the bar shows the changed links instead of the items
+  await compare.getByRole('button', { name: /^Links \+\d+ −\d+/ }).click()
+  check((await compare.getByRole('list', { name: 'Changed links' }).count()) + (await compare.locator('.compare__empty', { hasText: 'link' }).count()) === 1 && (await compare.getByRole('button', { name: /^Links/ }).getAttribute('aria-pressed')) === 'true', 'the Links filter shows the link changes')
   await saveAs('changes.csv')
   await compare.getByRole('button', { name: 'Export CSV' }).click()
   await compare.locator('.compare__pull', { hasText: 'Exported to' }).waitFor()

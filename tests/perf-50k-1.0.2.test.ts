@@ -91,7 +91,7 @@ describe.skipIf(!RUN)(`speed at ${COUNT.toLocaleString('en')} items (1.0.2)`, ()
       const [xlsx, xlsxMs, xlsxMb] = await peakMemory(() => ws.exportItems({ scope: 'all', columns, format: 'xlsx' }))
       expect(reqif.count).toBe(COUNT)
       expect(xlsx.count).toBe(COUNT)
-      const size = (c: string | Uint8Array): number => Math.round((typeof c === 'string' ? Buffer.byteLength(c) : c.byteLength) / 1e6)
+      const size = (c: string | Uint8Array | string[]): number => Math.round((typeof c === 'string' ? Buffer.byteLength(c) : Array.isArray(c) ? Buffer.byteLength(c.join('')) : c.byteLength) / 1e6)
 
       console.log(
         `[perf-50k] ${COUNT} items — open ${openMs} ms; sort by number ${sortFirstMs} ms first, ${sortAgainMs} ms next page, ` +

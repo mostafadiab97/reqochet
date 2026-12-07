@@ -4,7 +4,7 @@
 // and change the single line in src/main/composition.ts.
 // Paths given to and returned by these methods are relative to the repository top folder, with forward slashes.
 import type { GitInfo } from '../../shared/api'
-import { createSystemGitAdapter, GitError, parseOverwrittenFiles, parseStatusV2, PUSH_BAD_REMOTE, PUSH_NO_UPSTREAM, PUSH_OTHER_NAME, readBlobs } from './systemGit'
+import { createSystemGitAdapter, GitError, gitTimeSoFar, parseOverwrittenFiles, parseStatusV2, PUSH_BAD_REMOTE, PUSH_NO_UPSTREAM, PUSH_OTHER_NAME, readBlobs } from './systemGit'
 
 export interface FileChange {
   path: string
@@ -197,7 +197,15 @@ export interface GitAdapter {
   init(root: string): Promise<void>
   /** Adds a remote, e.g. origin → https://github.com/… (M7: "Publish to GitHub"). */
   addRemote(root: string, name: string, url: string): Promise<void>
+  /**
+   * 1.0.5 (the owner, X-3): the project's active Git hooks — files in the folder Git takes hooks from (core.hooksPath
+   * respected) with a name Git runs — and a fingerprint of their names and contents ('' when none). When the hooks
+   * folder is inside the project (`inProject`, e.g. husky), the fingerprint covers every file under its top folder.
+   */
+  activeHooks(root: string): Promise<{ dir: string; names: string[]; fingerprint: string; inProject?: boolean }>
+  /** 1.0.5: run Git in this project with its hooks off (an empty hooks folder), or on again. Only reqochet's own calls. */
+  setHooksOff(root: string, off: boolean): void
 }
 
-export { createSystemGitAdapter, GitError, parseOverwrittenFiles, parseStatusV2, PUSH_BAD_REMOTE, PUSH_NO_UPSTREAM, PUSH_OTHER_NAME, readBlobs }
+export { createSystemGitAdapter, GitError, gitTimeSoFar, parseOverwrittenFiles, parseStatusV2, PUSH_BAD_REMOTE, PUSH_NO_UPSTREAM, PUSH_OTHER_NAME, readBlobs }
 export type { CommandRunner, RunOptions } from './systemGit'

@@ -501,7 +501,8 @@ describe('QA-W20 two PCs, conflicts', { timeout: 180_000 }, () => {
     expect(b.sh('status', '--porcelain').includes('UU ')).toBe(false)
   })
 
-  it.fails('W20-51: both PCs rename the same document differently: pull does not produce two folders with the same items', async () => {
+  // T-3 (fixed in 1.0.5): the pulled side's document name is kept; the copy this side moved is dropped
+  it('W20-51: both PCs rename the same document differently: pull does not produce two folders with the same items', async () => {
     const { a, b } = await twoPcs()
     expect((await a.ws.renameDocument('Spec', 'FromA')).ok).toBe(true)
     await a.ws.commit('a rename')
@@ -514,6 +515,34 @@ describe('QA-W20 two PCs, conflicts', { timeout: 180_000 }, () => {
     const ids = b.ws.query({}).items.map((i) => i.id)
     expect(new Set(ids).size).toBe(ids.length)
     expect(b.sh('status', '--porcelain').includes('UU ')).toBe(false)
+    expect(p.message).toMatch(/pulled name was kept \(FromA\)/)
+  })
+
+  // CR105-01 (code review 1.0.5): both renamed differently and both changed the same item: both changes are kept
+  it('CR105-01: both rename one document differently and both edit the same item: the title of A and the text of B both survive', async () => {
+    const { a, b } = await twoPcs()
+    const id = firstId(a)
+    await edit(a.ws, id, (i) => {
+      i.title = 'A title'
+    })
+    await a.ws.commit('a title')
+    expect((await a.ws.renameDocument('Spec', 'FromA')).ok).toBe(true)
+    await a.ws.commit('a rename')
+    await a.ws.push()
+    await edit(b.ws, id, (i) => {
+      i.text = 'B typed this text'
+    })
+    await b.ws.commit('b text')
+    expect((await b.ws.renameDocument('Spec', 'FromB')).ok).toBe(true)
+    await b.ws.commit('b rename')
+    const p = await b.ws.pull()
+    expect(p.ok, p.message).toBe(true)
+    await b.ws.refresh(false)
+    const ids = b.ws.query({}).items.map((i) => i.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    const file = await readFile(join(reqDir(b.root, 'FromA'), `${id}.md`), 'utf8')
+    expect(file).toContain('A title')
+    expect(file).toContain('B typed this text')
   })
 
   it('W20-52: B pulls while it has uncommitted edits to the same item: nothing is lost, the app says what to do', async () => {

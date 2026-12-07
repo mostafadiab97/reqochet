@@ -43,7 +43,8 @@ await scenario('E2E history-0.18', async (ctx) => {
   check(rows[0] === 'second version' && rows[1] === 'first version', `newest first (${rows.join(' | ')})`)
   await dlg.getByRole('searchbox').fill('FIRST')
   await dlg.getByRole('searchbox').press('Enter')
-  await win.waitForTimeout(400)
+  // T-1 (review 1.0.4): waited for the list to show one row (up to 5 s), not a fixed 400 ms — failed on main after 1.0.4
+  for (let k = 0; k < 50 && (await dlg.locator('.history__row').count()) !== 1; k++) await win.waitForTimeout(100)
   check((await dlg.locator('.history__row').count()) === 1, 'the search finds the commit by a word of its message')
   const old = dlg.locator('.history__row', { hasText: 'first version' })
   await old.getByRole('button', { name: /^Open read-only: / }).click()

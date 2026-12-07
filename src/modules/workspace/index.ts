@@ -35,6 +35,7 @@ import type {
   ImportSource,
   ItemVersionCompare,
   Item,
+  ProjectHooks,
   ItemDetails,
   ItemQuery,
   ItemTypeDef,
@@ -46,7 +47,7 @@ import type {
   RepoInfo,
   SaveResult
 } from '../../shared/api'
-import type { CoverageRule } from '../../shared/domain'
+import type { CoverageRule, KeptCopy } from '../../shared/domain'
 import type { CellEdit } from '../import-export'
 import { cacheFileName, createWorkspace, type WorkspaceDeps } from './workspace'
 
@@ -80,6 +81,21 @@ export interface WorkspaceService {
   revertChange(id: string, part: RevertPart): Promise<OpResult>
   /** Renames a file whose name does not match the ID inside it to <ID>.md. */
   fixFileName(id: string): Promise<OpResult>
+  /** Copies kept after a save did not finish (CR102-16), newest first; `recent` = also those younger than 60 s. */
+  /** 1.0.5 (X-3): a project's Git hooks and the user's decision; the open project or a recent one only. */
+  projectHooks(root: string): Promise<ProjectHooks>
+  setHookChoice(root: string, choice: 'run' | 'off'): Promise<ProjectHooks>
+  /** The folder with the project's hook scripts, or null. */
+  hookFolder(root: string): Promise<string | null>
+  keptCopies(recent?: boolean): Promise<KeptCopy[]>
+  /** 1.0.5 (D-7): keeps the typed version as a kept copy before "Reload" after a conflict. */
+  keepRescueCopy(item: Item): Promise<{ ok: true; path: string } | { ok: false; message: string }>
+  /** Writes a kept item copy through the normal conflict-checked save, then deletes the copy. */
+  restoreKeptCopy(path: string): Promise<{ ok: true; info: RepoInfo; id: string } | { ok: false; message: string }>
+  /** Deletes a kept copy (the window asked again first). */
+  discardKeptCopy(path: string): Promise<{ ok: true; info: RepoInfo } | { ok: false; message: string }>
+  /** The absolute path of a kept copy, for "Show the file"; null when it is not one. */
+  keptCopyFile(path: string): Promise<string | null>
   /** Two files hold one ID: the copied one gets a new ID (and file name). */
   renewCopyId(id: string): Promise<OpResult & { newId?: string }>
   listViews(): Promise<SavedViews>
@@ -160,7 +176,8 @@ export interface WorkspaceService {
   importSource(): Promise<ImportSource | null>
   /** The cells "Update the Excel file" changes in that file (given as its current rows) and the rows it adds. */
   sourceUpdate(sheet: string[][]): Promise<{ edits: CellEdit[]; append: string[][]; sheet: string; changedItems: number; added: number }>
-  exportItems(request: ExportItemsRequest): Promise<{ content: string | Uint8Array; count: number }>
+  /** PDF (1.0.3): `content` is the print HTML in parts (`itemsToPrintParts`); the main process prints and joins them. */
+  exportItems(request: ExportItemsRequest): Promise<{ content: string | Uint8Array | string[]; count: number }>
   /** 0.25.0: the Word templates of the open project (names without .docx). */
   wordTemplates(): Promise<string[]>
   exportCompare(from: string, to: string, format: ExportFormat): Promise<{ content: string | Uint8Array; count: number }>

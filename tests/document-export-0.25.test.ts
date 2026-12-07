@@ -133,12 +133,15 @@ describe('0.25.0 document export', () => {
     expect(html).toContain('<b>locks</b>')
     expect(html).not.toMatch(/src=["']https?:/) // self-contained
   })
-  it('PDF: the core hands the print version of the page (the window prints it)', async () => {
+  it('PDF: the core hands the print version of the page in parts (the window prints and joins them; 1.0.3)', async () => {
     const { ws } = await setup()
     const r = await ws.exportItems({ scope: 'all', columns: ['id', 'title'], format: 'pdf' })
-    const html = r.content as string
-    expect(html).toContain('<!doctype html>')
-    expect(html).not.toMatch(/<script/i) // printed without scripts
+    const parts = r.content as string[]
+    expect(Array.isArray(parts)).toBe(true)
+    for (const html of parts) {
+      expect(html).toContain('<!doctype html>')
+      expect(html).not.toMatch(/<script/i) // printed without scripts
+    }
   })
 })
 

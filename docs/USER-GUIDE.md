@@ -1,6 +1,6 @@
 # reqochet — User Guide
 
-Matches reqochet 1.0 · November 2026 · *reqochet was called ReqMan until version 0.15. The development tool is named reqochet; the release tool is reqochet — they work the same.*
+Matches reqochet 1.0.5 · December 2026 · *reqochet was called ReqMan until version 0.15. The development tool is named reqochet; the release tool is reqochet — they work the same.*
 
 reqochet is a Windows desktop application for writing, structuring and tracing requirements. Every requirement is a
 small text file in your project's own Git repository, so requirements get the same history, branches, reviews and
@@ -88,8 +88,9 @@ On the start screen:
 1. Click **Changes** in the top bar: every requirement you changed is listed, field by field, old and new side by side.
    When it says **+ settings**, the project settings changed too (item types, fields, link types, coverage rules in
    `schema.yaml`); they are committed together with the requirements.
-2. Write a commit message on the right ("Add door lock requirements") and click **Commit**.
-3. Click **Push**: your colleagues get the change with **Pull**. (Or use **▾ → Commit and push** next to Commit.)
+2. Click **Commit…** in the Changes view's bar. A panel opens at the side: write a one-line summary ("Add door lock
+   requirements"), optionally details below it, and click **Commit**.
+3. Click **Push**: your colleagues get the change with **Pull**. (Or use **Commit and push** in the panel.)
 
 A new project with no remote shows **Publish to a Git host…** instead of Pull and Push: create an empty repository on
 GitHub, GitLab, Azure DevOps or Bitbucket (no README), paste its address and click **Publish**. Which hosts work:
@@ -261,9 +262,19 @@ sit at the top next to **Close changes**.
 
 - Take back one part with **↶** (a field, the text, one link), one item with **Discard this item's changes**, chosen
   items with **Discard N chosen**, or everything with **Discard all changes**.
-- **Commit:** message on the right → **Commit N files** (or **▾ → Commit and push**). Only the `requirements/`
-  folder is committed — never your code. **Author: …** shows the name Git writes into your commits; **Change…** sets
-  it for this repository only.
+- **One bar at the top (1.0.4):** what to show, the **Added / Changed / Deleted** filters, **Links** (the changed links
+  instead of the items), the filter box, **All** / **Discard…**, **Export** (compared versions), **Commit…** and **Close changes**. The button at the
+  start of the bar hides or shows the list of changed items; drag the line beside the list (or use ← → on it) to make
+  it wider. Both are remembered.
+- **Commit… (1.0.4; a small window in the middle since 1.0.5):** opens the commit window: a one-line summary, optional details (they become
+  the body of the commit message; Ctrl+Enter commits from there too), **Author: …** with **Change…** (sets it for this
+  repository only), then **Commit N files** or **Commit N files and push**. Esc or × closes it; what you typed stays.
+  Only the `requirements/` folder is committed — never your code.
+- **Scripts of a project (Git hooks, 1.0.5):** reqochet asks before running a project's Git hooks — the first time you
+  commit, push or pull in a project that has them, and again when they change. **Run them**, **Don't run them in
+  reqochet** (your own Git program still runs them) or **Show me the scripts**. The answer is kept on this PC, never in
+  the repository. The home screen shows a badge beside such a project (**Scripts on / off / ask**); click it, or use
+  Settings → Privacy and access, to change the answer.
 
 ### Push
 
@@ -355,6 +366,9 @@ columns of the table plus hierarchy, full text and links if ticked. Formats:
 | CSV | any tool; opens in Excel (comma-separated, UTF-8) |
 | Markdown | one readable document, e.g. to give to an AI tool |
 
+
+A long export shows a small progress window (the step, and "Printing part n of N" for a PDF) with **Cancel**; the
+window keeps answering meanwhile. Cancel (or Esc) stops it and writes no file — a file is written whole or not at all.
 For Word, PDF and web page you can set the **document name** (the title page; the document shown is the default) and
 add a **traceability table** (every link of the exported items, with suspect links marked). The title page also shows
 the baseline the export was made at ("working copy" when it is not a baseline), the commit, the date and your Git name.
@@ -385,6 +399,14 @@ match its ID. Click it for the list; click a problem to open the item; many have
 name**). A file copied into another document (two files with the same ID) gets **Give the copy a new ID**: the copy
 gets a fresh ID, its copied children follow it, and its parent is dropped when the parent lives in another document
 (the copy then sits at the top of its own document); the original stays as it was. reqochet never guesses silently and never deletes data to "fix" something.
+
+**A save did not finish (1.0.3).** If a save cannot replace the file (for example another program keeps it open),
+reqochet keeps what you typed in a copy next to it. A window **A save did not finish** shows such copies right away
+and whenever the project opens: **Restore it** saves the copy the normal way (it asks again if the file was changed or
+deleted since), **Show the file** opens the folder, **Discard it** deletes the copy (it asks again), **Later** closes
+the window. Until you handle a copy it is listed first in the Problems panel, with **Handle…**.
+The same happens when the item was changed elsewhere while you edited it (1.0.5): **Reload the current version**
+keeps your typed version as such a copy first, so you can restore it or take parts of it.
 
 ---
 
@@ -576,7 +598,7 @@ repository, and reqochet is the window that understands them. What you know maps
 | Module / project, document | The repository's requirements (several documents per repository, one folder each — since 0.17) | Start screen → Open |
 | Object / item | Item: a heading, a requirement, a test … | the table and the editor |
 | Object number (1.2.3) | Outline number, calculated from the tree, never stored | column **No.** |
-| Attribute | Field (Status, Priority, Safety level …) | ⚙ → Fields; Settings for the team |
+| Attribute | Field (Status, Priority, Safety level …) | View → Edit fields…; Settings for the team |
 | Object type / item type | Item type | the **Type** column; `schema.yaml` |
 | Link module, link type | Link type (verifies, refines …) — links are stored on the item they start from | editor → Links |
 | Suspect link | Suspect link: the linked item changed after the link was checked — **⚠ suspect** in the Links column | editor → Links: keep or unlink |

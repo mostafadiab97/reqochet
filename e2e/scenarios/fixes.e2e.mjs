@@ -117,8 +117,44 @@ await scenario('E2E fixes', async (ctx) => {
   await view.locator('.compare__file', { hasText: editedId }).waitFor()
   check((await view.getByLabel('Show', { exact: true }).inputValue()) === 'uncommitted', 'opens on uncommitted changes')
   check(!(await win.locator('.table__row[data-id]').first().isVisible()), 'the view takes the place of the table')
-  const side = await win.getByRole('complementary', { name: 'Commit' }).boundingBox()
-  check(side !== null && side.y < 120, 'the commit tools sit in the right-hand column')
+  // 1.0.4 (the owner): one bar on top; Commit… opens a panel beside the changes like the "new item" panel
+  const bar = view.getByRole('toolbar', { name: 'Changes tools' })
+  check((await bar.getByLabel('Show', { exact: true }).count()) === 1 && (await bar.getByRole('button', { name: 'Discard all changes' }).count()) === 1 && (await bar.getByRole('button', { name: 'Close changes' }).count()) === 1 && (await bar.getByRole('searchbox').count()) === 1, 'one bar: Show, filters, Discard all, Commit…, Close')
+  check(!(await win.getByRole('dialog', { name: 'Commit' }).isVisible()) && !(await view.getByLabel('Commit message').isVisible()), 'no commit box on the page until Commit… is pressed')
+  await bar.getByRole('button', { name: 'Commit…' }).click()
+  const panel = win.getByRole('dialog', { name: 'Commit', exact: true })
+  await panel.getByLabel('Commit message').waitFor()
+  check(await panel.getByLabel('Commit message').evaluate((el) => el === document.activeElement), 'the panel opens with the focus in the summary')
+  check((await panel.getByLabel('Details (optional)').count()) === 1 && (await panel.getByRole('button', { name: 'Change…' }).count()) === 1 && /Only the requirements folder/.test(await panel.textContent()), 'summary, optional details, author with Change…, and the note in the panel')
+  // 1.0.5 (the owner): a small window in the middle, not a side panel
+  const panelBox = await panel.boundingBox()
+  const size = win.viewportSize() ?? (await win.evaluate(() => ({ width: innerWidth, height: innerHeight })))
+  const middle = panelBox ? panelBox.x + panelBox.width / 2 : 0
+  check(panelBox !== null && Math.abs(middle - size.width / 2) < 40 && panelBox.width < size.width * 0.7, 'the commit window sits in the middle')
+  await t.shot('changes-commit-panel')
+  await panel.getByLabel('Commit message').fill('Kept while closed')
+  await panel.press('Escape')
+  await panel.waitFor({ state: 'hidden' })
+  check(await bar.getByRole('button', { name: 'Commit…' }).evaluate((el) => el === document.activeElement), 'Esc closes the panel; the focus goes back to Commit…')
+  // CR104-04 (code review 1.0.4): closing the panel keeps what was typed
+  await bar.getByRole('button', { name: 'Commit…' }).click()
+  check((await panel.getByLabel('Commit message').inputValue()) === 'Kept while closed', 'the commit message is still there after closing and opening the panel')
+  await panel.getByLabel('Commit message').fill('')
+  await panel.press('Escape')
+  await panel.waitFor({ state: 'hidden' })
+  // the list: resizable (remembered) and can be hidden completely
+  const handle = view.getByRole('separator', { name: 'Width of the list of changed items' })
+  await handle.focus()
+  const listBefore = (await view.locator('.compare__files').boundingBox())?.width ?? 0
+  await win.keyboard.press('ArrowRight')
+  await win.keyboard.press('ArrowRight')
+  const listAfter = (await view.locator('.compare__files').boundingBox())?.width ?? 0
+  check(listAfter > listBefore + 20, `the list gets wider with the keyboard (${Math.round(listBefore)} → ${Math.round(listAfter)} px)`)
+  await bar.getByRole('button', { name: 'Hide the list of changed items' }).click()
+  check((await view.locator('.compare__files').count()) === 0, 'the list can be hidden completely')
+  check((await win.evaluate(() => localStorage.getItem('reqochet.changesListHidden'))) === '1', '…and that is remembered')
+  await bar.getByRole('button', { name: 'Show the list of changed items' }).click()
+  await view.locator('.compare__files').waitFor()
   const detail = view.getByRole('region', { name: `Change ${editedId}` })
   await detail.locator('.diff__text').waitFor()
   check((await detail.locator('.diff__mark--new').allTextContents()).join('').includes('Changed'), 'the new text marks the changed words (green, right)')
@@ -142,12 +178,25 @@ await scenario('E2E fixes', async (ctx) => {
   const movedIds = [await row('Requirement 2.1.1').getAttribute('data-id'), await row('Requirement 2.1.2').getAttribute('data-id')]
   // a target on screen: Playwright would scroll the table between pressing and moving, and the press would land on another row
   const sectionId = await row('Section 2.2').getAttribute('data-id')
-  await win.waitForTimeout(500) // the table settles after opening the item (it scrolls it into view)
-  await row('Requirement 2.1.2').dragTo(row('Section 2.2'))
-  await win.waitForFunction(() => document.querySelectorAll('.table__row--chosen').length === 2)
-  // both files written: polled up to 10 s (a fixed 500 ms failed once with two scenarios running at a time, 1.0.2)
+  // 1.0.4: wait until the table has stopped moving (it scrolls the opened item into view), not a fixed 500 ms — the
+  // release run of 1.0.3 failed here once under load; and the drag is tried a second time if nothing moved
+  const settled = async (locator) => {
+    let last = null
+    for (let k = 0; k < 40; k++) {
+      const box = await locator.boundingBox()
+      if (box && last && Math.abs(box.y - last.y) < 0.5) return
+      last = box
+      await win.waitForTimeout(100)
+    }
+  }
   const movedBoth = () => movedIds.every((id) => readFileSync(join(items, `${id}.md`), 'utf8').includes(`parent: ${sectionId}`))
-  for (let waited = 0; !movedBoth() && waited < 10_000; waited += 100) await win.waitForTimeout(100)
+  for (let attempt = 0; attempt < 2 && !movedBoth(); attempt++) {
+    await settled(row('Section 2.2'))
+    await row('Requirement 2.1.2').dragTo(row('Section 2.2'))
+    await win.waitForFunction(() => document.querySelectorAll('.table__row--chosen').length === 2)
+    // both files written: polled up to 10 s (a fixed 500 ms failed once with two scenarios running at a time, 1.0.2)
+    for (let waited = 0; !movedBoth() && waited < 10_000; waited += 100) await win.waitForTimeout(100)
+  }
   check(movedBoth(), 'dragging one chosen row moves both under the new parent')
   await win.getByRole('button', { name: /^Changes/ }).click()
   await view.locator('.compare__file').first().waitFor()
@@ -178,4 +227,22 @@ await scenario('E2E fixes', async (ctx) => {
   const clip = await t.app.evaluate(({ clipboard }) => clipboard.readText())
   check(/release self-test/i.test(clip), '"Copy report" puts the self-test report on the clipboard')
   await t.shot('fixes-release-self-test')
+
+  console.log('Data self-test: "Copy results" (the owner, 3 Dec 2026)')
+  const dataCard = win.locator('section.card', { has: win.getByRole('heading', { name: 'Data self-test' }) })
+  await dataCard.getByRole('combobox', { name: 'Items' }).selectOption('1000')
+  await dataCard.getByRole('button', { name: 'Run self-test' }).click()
+  await dataCard.getByRole('button', { name: 'Copy results' }).waitFor({ timeout: 120_000 })
+  await dataCard.getByRole('button', { name: 'Copy results' }).click()
+  await dataCard.getByRole('button', { name: 'Copied ✓' }).waitFor({ timeout: 3_000 }).catch(() => undefined)
+  const dataClip = await t.app.evaluate(({ clipboard }) => clipboard.readText())
+  const rows = await dataCard.locator('.results tr').count()
+  check(/data self-test with 1,000 items/.test(dataClip) && /Writing 1,000 item files: \d+\.\d s/.test(dataClip), '"Copy results" puts the data self-test on the clipboard, with the app version line first')
+  check(dataClip.trim().split('\n').length === rows + 1, 'every row of the results table is in the copied text')
+  // 1.0.4 (the owner): Copy results next to Run, results folded; the plain-file comparison row is there
+  check((await dataCard.locator('.actions').getByRole('button', { name: /Copy results|Copied/ }).count()) === 1, 'Copy results sits next to Run self-test')
+  check((await dataCard.locator('details.results-fold').getAttribute('open')) === null, 'the data self-test results are folded away')
+  check(/For comparison: 1,000 plain files.*: \d+\.\d s \(\d+\.\d\d ms per file\)/.test(dataClip), 'the comparison write (plain files) is measured and reported per file')
+  await dataCard.locator('details.results-fold > summary').click()
+  await t.shot('fixes-data-self-test')
 })

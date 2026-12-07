@@ -37,7 +37,9 @@ function resolvePaths(): Paths {
     // Windows: %APPDATA%\reqochet\logs and %APPDATA%\reqochet
     logDir: app.getPath('logs'),
     userDir: app.getPath('userData'),
-    packaged: app.isPackaged
+    packaged: app.isPackaged,
+    // 1.0.5: built next to this file (electron.vite.config.mts)
+    exportWorkerFile: join(__dirname, 'exportWorker.js')
   }
 }
 
@@ -126,7 +128,9 @@ void app.whenReady().then(async () => {
     await moveLegacyUserData(join(app.getPath('appData'), 'ReqMan'), paths.userDir, note)
     if (process.env['LOCALAPPDATA']) await removeLegacyUpdaterCache(process.env['LOCALAPPDATA'], note)
   }
-  const services = createServices(paths, app.getVersion())
+  const services = createServices(paths, app.getVersion(), (message) => {
+    for (const w of BrowserWindow.getAllWindows()) w.webContents.send(Channels.workspaceNotice, message)
+  })
   const { log } = services
   for (const m of moved) {
     if (m.startsWith('WARN ')) log.warn(m.slice(5))

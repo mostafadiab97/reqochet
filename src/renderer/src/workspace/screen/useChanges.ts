@@ -1,5 +1,5 @@
 // State of the Changes view: which versions are shown, the result, the selected item.
-// Shared by the middle area (ChangesView) and the side panel (ChangesSide), so it lives in WorkspaceScreen.
+// Shared by the Changes view and the Git bar, so it lives in WorkspaceScreen (1.0.3: no side panel any more).
 import { useEffect, useMemo, useState } from 'react'
 import type { CompareEntry, CompareOptions, CompareResult } from '../../../../shared/api'
 import { errorMessage } from '../../lib/hooks'

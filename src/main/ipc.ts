@@ -5,10 +5,11 @@ import { applyWindowMode } from './windowIcon'
 import { htmlToPdf } from './pdf'
 import { app, BrowserWindow, dialog, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
 import { readFileSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import { folderState } from './folderState'
 import { basename, dirname, join } from 'node:path'
-import { Channels, type AppInfo, type ExportFormat, type ExportResult, type InvokeMethod, type ReqochetApi } from '../shared/api'
+import { Channels, type AppInfo, type ExportFormat, type ExportProgress, type ExportResult, type InvokeMethod, type ReqochetApi } from '../shared/api'
+import { CanceledError } from './formatWorker'
 import { runDataBenchmark } from '../modules/sample-data'
 import { writeFileAtomic } from '../modules/safe-files'
 import { FIRST_DOCUMENT, isDocumentName } from '../modules/repository-store'
@@ -60,24 +61,70 @@ export function registerIpc(services: Services, paths: Paths): void {
       return app.getPath('documents')
     }
   }
-  const saveExport = async (e: IpcMainInvokeEvent, name: string, format: ExportFormat, build: () => Promise<{ content: string | Uint8Array; count: number }>): Promise<ExportResult> => {
+  // 1.0.5 (the owner: long exports never freeze the window): one export at a time, with progress and Cancel
+  let exporting: AbortController | null = null
+  const saveExport = async (e: IpcMainInvokeEvent, name: string, format: ExportFormat, build: () => Promise<{ content: string | Uint8Array | string[]; count: number }>): Promise<ExportResult> => {
+    const controller = new AbortController()
+    if (exporting) {
+      // a second export replaces the first: its worker job stops too (CR105-07)
+      exporting.abort()
+      services.exports.cancel()
+    }
+    exporting = controller
+    const progress = (p: ExportProgress): void => {
+      if (!e.sender.isDestroyed()) e.sender.send(Channels.exportProgress, p)
+    }
+    const stopped = (): void => {
+      if (controller.signal.aborted) throw new CanceledError()
+    }
     try {
+      progress({ step: 'collect' })
+      const built = performance.now()
       const { content, count } = await build()
+      const buildMs = Math.round(performance.now() - built)
+      stopped()
       const win = BrowserWindow.fromWebContents(e.sender)
       const ext = format === 'markdown' ? 'md' : format
       const filter = { markdown: { name: 'Markdown', extensions: ['md'] }, csv: { name: 'CSV (Excel)', extensions: ['csv'] }, xlsx: { name: 'Excel workbook', extensions: ['xlsx'] }, reqif: { name: 'ReqIF', extensions: ['reqif'] }, docx: { name: 'Word', extensions: ['docx'] }, pdf: { name: 'PDF', extensions: ['pdf'] }, html: { name: 'HTML', extensions: ['html'] } }[format]
       const opts = { title: T.wsMsg.exportTitle, defaultPath: join(await lastFolder(), `${name}.${ext}`), filters: [filter] }
+      progress({ step: 'choose' })
       const r = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
       if (r.canceled || !r.filePath) return { ok: false, canceled: true }
-      // PDF (0.25.0): the core made print HTML; a hidden window prints it
-      await writeFileAtomic(r.filePath, format === 'pdf' && typeof content === 'string' ? await htmlToPdf(content) : content)
+      stopped()
+      // PDF (0.25.0): the core made print HTML; hidden windows print it (1.0.5: the join in the export worker)
+      const chosen = performance.now()
+      const bytes =
+        format === 'pdf'
+          ? await htmlToPdf(typeof content === 'string' ? [content] : (content as string[]), (line) => log.info(line), {
+              signal: controller.signal,
+              progress: (step, done, total) => progress({ step, done, total }),
+              join: (printed, parts, options) => services.exports.runJob({ kind: 'pdfJoin', printed, parts, options })
+            })
+          : (content as string | Uint8Array)
+      const converted = performance.now()
+      stopped()
+      progress({ step: 'write' })
+      // written whole or not at all (atomic): a cancelled export leaves no half-written file
+      await writeFileAtomic(r.filePath, bytes)
+      // 1.0.3: where the time goes (the owner's PDF export took ~65 s after choosing the file)
+      log.info(`Export ${format}: built in ${buildMs} ms; after choosing the file: converted in ${Math.round(converted - chosen)} ms, written in ${Math.round(performance.now() - converted)} ms`)
       await writeFileAtomic(exportSettings, JSON.stringify({ folder: dirname(r.filePath) }), { mkdir: true }).catch(() => {})
       log.info(`Exported ${count} entries to ${r.filePath}`)
       return { ok: true, path: r.filePath, count }
     } catch (err) {
+      if (err instanceof CanceledError || controller.signal.aborted) {
+        log.info(`Export ${format} cancelled`)
+        return { ok: false, canceled: true }
+      }
       const message = err instanceof Error && /EBUSY|EPERM/.test(err.message) ? T.wsMsg.exportBusy : (err as Error).message
       log.error('Export failed', err)
       return { ok: false, message }
+    } finally {
+      // a replaced export says nothing: the window shows the progress of the one that replaced it
+      if (exporting === controller) {
+        exporting = null
+        progress({ step: 'done' })
+      }
     }
   }
   const today = (): string => {
@@ -231,7 +278,7 @@ export function registerIpc(services: Services, paths: Paths): void {
       const n = Math.min(Math.max(Math.round(Number(count) || 0), 100), 50_000)
       return exclusiveTest(`Data self-test with ${n} items`, async () => {
         const r = await runDataBenchmark(services.repositories, n)
-        log.info(`Data self-test: ${n} items — write ${r.writeMs} ms, first index ${r.firstIndexMs} ms, re-open ${r.resyncMs} ms, slowest query ${r.slowestQueryMs} ms`)
+        log.info(`Data self-test: ${n} items — write ${r.writeMs} ms (plain files: ${r.plainFiles} in ${r.plainWriteMs} ms), first index ${r.firstIndexMs} ms, re-open ${r.resyncMs} ms, slowest query ${r.slowestQueryMs} ms`)
         return r
       })
     },
@@ -299,6 +346,21 @@ export function registerIpc(services: Services, paths: Paths): void {
     revertChange: (_e, id, part) => ws.revertChange(v.id(id), v.revertPart(part)),
     fixFileName: (_e, id) => ws.fixFileName(v.id(id)),
     renewCopyId: (_e, id) => ws.renewCopyId(v.id(id)),
+    keptCopies: (_e, recent) => ws.keptCopies(recent === true),
+    projectHooks: (_e, root) => ws.projectHooks(v.str(root, 'project', 4096)),
+    setHookChoice: (_e, root, choice) => ws.setHookChoice(v.str(root, 'project', 4096), v.oneOf(choice, ['run', 'off'], 'choice')),
+    showHookScripts: async (_e, root) => {
+      const dir = await ws.hookFolder(v.str(root, 'project', 4096))
+      // only a folder is opened: core.hooksPath can name any file, a program too (SEC-105-05)
+      if (dir && (await stat(dir).catch(() => null))?.isDirectory()) await shell.openPath(dir)
+    },
+    keepRescueCopy: (_e, item) => ws.keepRescueCopy(v.item(item)),
+    restoreKeptCopy: (_e, path) => ws.restoreKeptCopy(v.keptCopyPath(path)),
+    discardKeptCopy: (_e, path) => ws.discardKeptCopy(v.keptCopyPath(path)),
+    showKeptCopy: async (_e, path) => {
+      const file = await ws.keptCopyFile(v.keptCopyPath(path))
+      if (file) shell.showItemInFolder(file)
+    },
     listViews: () => ws.listViews(),
     saveView: (_e, view, place) => ws.saveView(v.savedView(view), v.oneOf(place, ['personal', 'shared'] as const, 'place')),
     deleteView: (_e, name, place) => ws.deleteView(v.str(name, 'view name', 80), v.oneOf(place, ['personal', 'shared'] as const, 'place')),
@@ -409,6 +471,11 @@ export function registerIpc(services: Services, paths: Paths): void {
     publishToRemote: (_e, url) => ws.publish(v.str(url, 'address', 2000)),
 
     // ---------- export
+    // 1.0.5: Cancel in the progress window — stops between steps, and the export worker at once
+    cancelExport: async () => {
+      exporting?.abort()
+      services.exports.cancel()
+    },
     exportItems: (e, request) => {
       const req = v.exportRequest(request)
       // Word / PDF / web page: the document name the user typed suggests the file name (C12)
@@ -422,19 +489,23 @@ export function registerIpc(services: Services, paths: Paths): void {
     }
   }
 
+  // only our own window's page may call: a frame from anywhere else is refused
+  // (a real event always has the property — null when the frame is gone; only unit-test fakes leave it out)
+  const fromOwnPage = (e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent): boolean => {
+    if (e.senderFrame === undefined) return true
+    const url = e.senderFrame?.url ?? ''
+    return !!e.senderFrame && !e.senderFrame.parent && (url.startsWith('file://') || (!app.isPackaged && url.startsWith('http://localhost')))
+  }
   for (const [name, handler] of Object.entries(handlers) as [InvokeMethod, Handlers[InvokeMethod]][]) {
-    // only our own window's page may call: a frame from anywhere else is refused
     ipcMain.handle(Channels[name], (e, ...args) => {
-      // (a real event always has the property — null when the frame is gone; only unit-test fakes leave it out)
-      if (e.senderFrame !== undefined) {
-        const url = e.senderFrame?.url ?? ''
-        if (!e.senderFrame || e.senderFrame.parent || !(url.startsWith('file://') || (!app.isPackaged && url.startsWith('http://localhost')))) throw new Error('Refused: unknown caller')
-      }
+      if (!fromOwnPage(e)) throw new Error('Refused: unknown caller')
       return (handler as (e: Electron.IpcMainInvokeEvent, ...a: unknown[]) => unknown)(e, ...args)
     })
   }
 
-  ipcMain.on(Channels.reportUiError, (_e, message: unknown) => {
-    log.error(`UI error: ${String(message).slice(0, 4000)}`)
+  // SEC-WP4-05 (1.0.5): the same caller check, and one log line — a line break cannot start a made-up line
+  ipcMain.on(Channels.reportUiError, (e, message: unknown) => {
+    if (!fromOwnPage(e)) return
+    log.error(`UI error: ${String(message).slice(0, 4000).replace(/[\r\n]+/g, ' ⏎ ')}`)
   })
 }

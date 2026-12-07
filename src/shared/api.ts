@@ -1,5 +1,5 @@
 // The ONE contract between the UI (renderer) and the core (main process).
-import type { CoverageRule, FieldDef, FieldValue, Item, ItemDiff, ItemIssue, ItemQuery, ItemTypeDef, LinkTypeDef, QueryResult, Schema, SchemaProblem, SortKey } from './domain'
+import type { CoverageRule, FieldDef, FieldValue, Item, ItemDiff, ItemIssue, ItemQuery, ItemTypeDef, KeptCopy, LinkTypeDef, QueryResult, Schema, SchemaProblem, SortKey } from './domain'
 export type * from './domain'
 
 // The UI can do exactly what is listed here and nothing else. Adding a capability = a method in ReqochetApi,
@@ -73,6 +73,9 @@ export type UpdateStatus =
 export interface DataSelfTestResult {
   items: number
   writeMs: number
+  /** 1.0.4: plain files written without checks on the same disk, for comparison (absent in older results). */
+  plainFiles?: number
+  plainWriteMs?: number
   firstIndexMs: number
   resyncMs: number
   slowestQueryMs: number
@@ -248,6 +251,20 @@ export interface GitState {
   pendingBaselines?: number
 }
 
+/** 1.0.5 (the owner, X-3): a project's Git hooks and what the user decided (none = it has no active hooks). */
+export interface ProjectHooks {
+  root: string
+  /** The active hook scripts (file names, e.g. "pre-commit"). */
+  names: string[]
+  state: 'none' | 'on' | 'off' | 'ask'
+}
+
+/** The question asked before the first Commit, Push or Pull of a project with Git hooks (or after they changed). */
+export interface HookQuestion {
+  root: string
+  names: string[]
+}
+
 export type GitResult =
   | { ok: true; message: string; state: GitState; /** Nothing happened ("Already up to date"): shown in blue (0.14.1). */ neutral?: true }
   | {
@@ -259,6 +276,8 @@ export type GitResult =
       items?: ItemChange[]
       /** A pull needs the user's decisions first (M8): answer the questions and call finishPull. */
       plan?: MergePlan
+      /** 1.0.5: the project has Git hooks nobody decided on yet — ask (setHookChoice), then do the action again. */
+      hooks?: HookQuestion
       /** deleteBranch: the branch has commits no other branch has; ask before deleting with `force`. */
       unmerged?: boolean
       state: GitState
@@ -649,6 +668,12 @@ export interface ReqochetApi {
   resumeUpdates(): Promise<void>
   /** Subscribes to update status changes; returns an unsubscribe function. */
   onUpdateStatus(listener: (status: UpdateStatus) => void): () => void
+  /** Subscribes to messages from the core that no single call returns (1.0.3: saved files not confirmed on the disk). */
+  onWorkspaceNotice(listener: (message: string) => void): () => void
+  /** 1.0.5: where a running export is (the progress window listens). */
+  onExportProgress(listener: (progress: ExportProgress) => void): () => void
+  /** 1.0.5: stops the running export; nothing is written (the call that started it answers `canceled`). */
+  cancelExport(): Promise<void>
 
   // workspace
   /** Shows the Windows folder picker; null if cancelled. */
@@ -664,6 +689,12 @@ export interface ReqochetApi {
    */
   refreshRepository(focus?: boolean): Promise<RepoInfo>
   getRecentRepositories(): Promise<RecentRepository[]>
+  /** 1.0.5: a project's Git hooks and the user's decision (the open project or one on the recent list). */
+  projectHooks(root: string): Promise<ProjectHooks>
+  /** 1.0.5: run the project's Git hooks in reqochet, or not; remembered on this PC until the hook files change. */
+  setHookChoice(root: string, choice: 'run' | 'off'): Promise<ProjectHooks>
+  /** 1.0.5: opens the folder with the project's hook scripts ("Show me the scripts"). */
+  showHookScripts(root: string): Promise<void>
   forgetRecentRepository(root: string): Promise<void>
   queryItems(query: ItemQuery): Promise<QueryResult>
   getItem(id: string): Promise<ItemDetails | null>
@@ -723,6 +754,16 @@ export interface ReqochetApi {
   fixFileName(id: string): Promise<{ ok: true } | { ok: false; message: string }>
   /** Two files hold one ID (usually a copied file): the copy gets a new ID and file name. */
   renewCopyId(id: string): Promise<{ ok: true; newId?: string } | { ok: false; message: string }>
+  /** Copies kept after a save did not finish (CR102-16, 1.0.3), newest first; `recent` = also those younger than 60 s. */
+  keptCopies(recent?: boolean): Promise<KeptCopy[]>
+  /** 1.0.5 (the owner, D-7): "Reload" after a conflict first keeps the typed version as a kept copy (restorable). */
+  keepRescueCopy(item: Item): Promise<{ ok: true; path: string } | { ok: false; message: string }>
+  /** Writes a kept item copy through the normal conflict-checked save, then deletes the copy. */
+  restoreKeptCopy(path: string): Promise<{ ok: true; info: RepoInfo; id: string } | { ok: false; message: string }>
+  /** Deletes a kept copy (the window asks again first). */
+  discardKeptCopy(path: string): Promise<{ ok: true; info: RepoInfo } | { ok: false; message: string }>
+  /** Shows a kept copy in Windows Explorer. */
+  showKeptCopy(path: string): Promise<void>
   /** 0.28.0: saved views — personal on this PC, shared in requirements/.reqochet/views.yaml (travels with Git). */
   listViews(): Promise<SavedViews>
   saveView(view: SavedView, place: ViewPlace): Promise<{ ok: true } | { ok: false; message: string }>
@@ -838,7 +879,17 @@ export interface ReqochetApi {
 }
 
 /** Calls that go through `ipcRenderer.invoke` (all except the event subscription and the fire-and-forget log). */
-export type InvokeMethod = Exclude<keyof ReqochetApi, 'onUpdateStatus' | 'reportUiError' | 'pathOfDroppedFile'>
+/**
+ * 1.0.5: a running export's step — collecting the items, preparing the file's content, the save dialog (the progress
+ * window hides then), printing part `done` of `total` (PDF), joining (PDF), writing the file; `done` when it ended.
+ */
+export interface ExportProgress {
+  step: 'collect' | 'choose' | 'print' | 'join' | 'write' | 'done'
+  done?: number
+  total?: number
+}
+
+export type InvokeMethod = Exclude<keyof ReqochetApi, 'onUpdateStatus' | 'onWorkspaceNotice' | 'onExportProgress' | 'reportUiError' | 'pathOfDroppedFile'>
 
 export interface ReleaseSelfTestStep {
   name: string
@@ -880,12 +931,18 @@ export const Channels = {
   checkForUpdates: 'update:check',
   installUpdate: 'update:install',
   updateStatusChanged: 'update:statusChanged',
+  workspaceNotice: 'ws:notice',
+  exportProgress: 'export:progress',
+  cancelExport: 'export:cancel',
   pickFolder: 'ws:pickFolder',
   checkFolder: 'ws:checkFolder',
   initializeRepository: 'ws:initialize',
   openRepository: 'ws:open',
   closeRepository: 'ws:close',
   refreshRepository: 'ws:refresh',
+  projectHooks: 'ws:projectHooks',
+  setHookChoice: 'ws:setHookChoice',
+  showHookScripts: 'ws:showHookScripts',
   getRecentRepositories: 'ws:recent',
   forgetRecentRepository: 'ws:forgetRecent',
   queryItems: 'ws:query',
@@ -918,6 +975,11 @@ export const Channels = {
   revertChange: 'ws:revertChange',
   fixFileName: 'ws:fixFileName',
   renewCopyId: 'ws:renewCopyId',
+  keepRescueCopy: 'ws:keepRescueCopy',
+  keptCopies: 'ws:keptCopies',
+  restoreKeptCopy: 'ws:restoreKeptCopy',
+  discardKeptCopy: 'ws:discardKeptCopy',
+  showKeptCopy: 'ws:showKeptCopy',
   duplicateItem: 'ws:duplicateItem',
   listViews: 'views:list',
   saveView: 'views:save',
@@ -961,4 +1023,4 @@ export const Channels = {
   exportItems: 'export:items',
   exportCompare: 'export:compare',
   showInFolder: 'app:showInFolder'
-} as const satisfies Record<Exclude<keyof ReqochetApi, 'onUpdateStatus' | 'pathOfDroppedFile'> | 'updateStatusChanged', string>
+} as const satisfies Record<Exclude<keyof ReqochetApi, 'onUpdateStatus' | 'onWorkspaceNotice' | 'onExportProgress' | 'pathOfDroppedFile'> | 'updateStatusChanged' | 'workspaceNotice' | 'exportProgress', string>

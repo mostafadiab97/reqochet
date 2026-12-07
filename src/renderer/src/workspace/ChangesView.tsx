@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement } from 'react'
 import type { CompareEntry, CompareOptions, GitResult, GitState, LinkChange, RevertPart } from '../../../shared/api'
 import type { Schema } from '../../../shared/domain'
 import { errorMessage } from '../lib/hooks'
@@ -8,8 +8,8 @@ import { describeSchema, numberLabel, WORKING, type Preset } from './compareRang
 import { CommitTools } from './GitPanels'
 import type { ChangesState } from './screen/useChanges'
 import { T } from '../../../shared/text'
-import { onTabListKeyDown, rovingTabs } from '../lib/keys'
-import { Chevron } from '../components/icons'
+import { Chevron, Icon } from '../components/icons'
+import { isRtlDocument } from '../lib/language'
 
 const SHOW = 400
 /** Changes rendered at a time in the continuous list. */
@@ -22,6 +22,115 @@ type Kind = CompareEntry['kind']
 const kindLabel = (k: Kind): string => (T.compare.kinds as Record<Kind, string>)[k]
 const KINDS: Kind[] = ['added', 'modified', 'moved', 'deleted']
 const KIND_LETTER: Record<Kind, string> = { added: 'A', modified: 'M', moved: 'P', deleted: 'D' }
+
+/** A true/false choice remembered on this PC (1.0.4: the list hidden or shown). */
+function useRemembered(key: string, initial: boolean): [boolean, (v: boolean) => void] {
+  const [value, setValue] = useState<boolean>(() => {
+    try {
+      const v = localStorage.getItem(key)
+      return v === null ? initial : v === '1'
+    } catch {
+      return initial
+    }
+  })
+  const set = (v: boolean): void => {
+    setValue(v)
+    try {
+      localStorage.setItem(key, v ? '1' : '0')
+    } catch {
+      // private window: not remembered
+    }
+  }
+  return [value, set]
+}
+
+const LIST_KEY = 'reqochet.changesListWidth'
+const LIST_MIN = 200
+const LIST_AUTO = 320
+
+/**
+ * The changed-items list's width (1.0.4, the owner: resizable like the item panel), dragged or with ← → (Home = the
+ * automatic width), remembered on this PC. Never more than 60 % of the window.
+ */
+function useListWidth(): { style: CSSProperties; handle: ReactElement } {
+  const [width, setWidth] = useState<number | null>(() => {
+    try {
+      const n = Number(localStorage.getItem(LIST_KEY))
+      return Number.isFinite(n) && n >= LIST_MIN ? n : null
+    } catch {
+      return null
+    }
+  })
+  useEffect(() => {
+    try {
+      if (width === null) localStorage.removeItem(LIST_KEY)
+      else localStorage.setItem(LIST_KEY, String(width))
+    } catch {
+      // private window: not remembered
+    }
+  }, [width])
+  const clamp = (w: number): number => Math.round(Math.max(LIST_MIN, Math.min(w, window.innerWidth * 0.6)))
+  // UI-3 (UI/UX review 1.0.4): the separator says the list's real width (also the automatic one) and its limits
+  const handleRef = useRef<HTMLDivElement | null>(null)
+  const [shownWidth, setShownWidth] = useState(LIST_AUTO)
+  useEffect(() => {
+    const measure = (): void => {
+      const w = handleRef.current?.previousElementSibling?.getBoundingClientRect().width
+      if (w) setShownWidth(Math.round(w))
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [width])
+  const start = (e: React.PointerEvent<HTMLDivElement>): void => {
+    e.preventDefault()
+    // measured from the list's own edge (start side of the body)
+    const handle = e.currentTarget
+    const body = handle.parentElement?.getBoundingClientRect()
+    if (!body) return
+    // CR104-06: the pointer is captured, so a release outside the window or a cancel ends the drag
+    handle.setPointerCapture(e.pointerId)
+    const move = (ev: PointerEvent): void => setWidth(clamp(isRtlDocument() ? body.right - ev.clientX : ev.clientX - body.left))
+    const end = (): void => {
+      handle.removeEventListener('pointermove', move)
+      handle.removeEventListener('pointerup', end)
+      handle.removeEventListener('pointercancel', end)
+      handle.removeEventListener('lostpointercapture', end)
+    }
+    handle.addEventListener('pointermove', move)
+    handle.addEventListener('pointerup', end)
+    handle.addEventListener('pointercancel', end)
+    handle.addEventListener('lostpointercapture', end)
+  }
+  const onKey = (e: React.KeyboardEvent<HTMLDivElement>): void => {
+    const wider = isRtlDocument() ? 'ArrowLeft' : 'ArrowRight'
+    const narrower = isRtlDocument() ? 'ArrowRight' : 'ArrowLeft'
+    // from the width the list has now (the automatic one is a share of the window)
+    const now = width ?? e.currentTarget.previousElementSibling?.getBoundingClientRect().width ?? LIST_AUTO
+    if (e.key === 'Home') setWidth(null)
+    else if (e.key === wider || e.key === narrower) setWidth(clamp(now + (e.key === wider ? 24 : -24)))
+    else return
+    e.preventDefault()
+  }
+  const handle = (
+    <div
+      className="changes-view__splitter"
+      role="separator"
+      tabIndex={0}
+      aria-orientation="vertical"
+      aria-label={T.changesView.listWidth}
+      ref={handleRef}
+      aria-valuenow={shownWidth}
+      aria-valuemin={LIST_MIN}
+      aria-valuemax={Math.round(window.innerWidth * 0.6)}
+      title={T.changesView.listWidth}
+      onPointerDown={start}
+      onKeyDown={onKey}
+      onDoubleClick={() => setWidth(null)}
+    />
+  )
+  return { style: width ? ({ '--rm-changes-list-width': `min(${width}px, 60vw)` } as CSSProperties) : {}, handle }
+}
 
 const when = (iso: string): string => {
   const d = new Date(iso)
@@ -50,6 +159,10 @@ export function ChangesView(props: {
   onOpenItem: (id: string) => void
   /** Opens the item on its Impact tab (theme 1b). */
   onOpenImpact?: (id: string) => void
+  /** The commit box's outcome (1.0.3: the box sits at the top of this view; there is no side panel any more). */
+  onCommitResult?: (r: GitResult) => void
+  /** "Commit and push": push the way the Git bar does. */
+  onPush?: () => void
   onClose: () => void
 }) {
   const { schema, changes: c, git } = props
@@ -65,6 +178,10 @@ export function ChangesView(props: {
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
   const [confirmMany, setConfirmMany] = useState<'picked' | 'all' | null>(null)
   const uncommitted = c.preset === 'uncommitted'
+  const [commitOpen, setCommitOpen] = useState(false)
+  const commitButton = useRef<HTMLButtonElement | null>(null)
+  const [listHidden, setListHidden] = useRemembered('reqochet.changesListHidden', false)
+  const { style: listStyle, handle: listHandle } = useListWidth()
 
   const counts = useMemo(() => {
     const n: Record<Kind, number> = { added: 0, modified: 0, moved: 0, deleted: 0 }
@@ -206,48 +323,141 @@ export function ChangesView(props: {
     }
   }
 
-  return (
-    <section className="compare changes-view" aria-label={T.changesView.label}>
-      <div className="compare__head">
-        <h2 className="compare__title">{T.changesView.title}</h2>
-        <select
-          className="input compare__preset"
-          aria-label={T.changesView.show}
-          value={c.preset}
-          onChange={(e) => {
-            c.choose(e.target.value as Preset)
-            setShown(SHOW)
-            setConfirmDiscard(null)
-            setPicked(new Set())
-            setConfirmMany(null)
-          }}
-          disabled={!options}
-        >
-          <option value="uncommitted">{T.changesView.uncommitted(git?.changes.length ?? 0, new Set((git?.changes ?? []).flatMap((c) => (c.id ? [c.id] : []))).size)}</option>
-          <option value="lastPull" disabled={!options?.lastPull}>
-            {T.compare.lastPull(options?.lastPull ? when(options.lastPull.date) : null)}
-          </option>
-          <option value="lastCommit" disabled={(options?.commits.length ?? 0) < 2}>
-            {T.compare.lastCommit}
-          </option>
-          <option value="custom">{T.compare.custom}</option>
-          <option value="branch">{T.compare.branch}</option>
-        </select>
-        <span className="toolbar__spacer" />
-        {!uncommitted && data && (
-          <>
-            <button type="button" className="btn" onClick={() => void exportAs('csv')} title={T.compare.exportCsvTooltip}>
-              {T.compare.exportCsv}
+  const bar = (
+    // 1.0.4 (the owner): one bar for everything — what to show, the filters, choosing and discarding, Commit, Close
+    <div className="changes-view__bar" role="toolbar" aria-label={T.changesView.bar}>
+      <button
+        type="button"
+        className="icon-btn"
+        aria-label={listHidden ? T.changesView.showList : T.changesView.hideList}
+        title={listHidden ? T.changesView.showList : T.changesView.hideList}
+        onClick={() => setListHidden(!listHidden)}
+        disabled={!data || tab !== 'items'}
+      >
+        <Icon name="sidebar" />
+      </button>
+      <h2 className="compare__title">{T.changesView.title}</h2>
+      <select
+        className="input compare__preset"
+        aria-label={T.changesView.show}
+        value={c.preset}
+        onChange={(e) => {
+          c.choose(e.target.value as Preset)
+          setShown(SHOW)
+          setConfirmDiscard(null)
+          setPicked(new Set())
+          setConfirmMany(null)
+        }}
+        disabled={!options}
+      >
+        <option value="uncommitted">{T.changesView.uncommitted(git?.changes.length ?? 0, new Set((git?.changes ?? []).flatMap((c) => (c.id ? [c.id] : []))).size)}</option>
+        <option value="lastPull" disabled={!options?.lastPull}>
+          {T.compare.lastPull(options?.lastPull ? when(options.lastPull.date) : null)}
+        </option>
+        <option value="lastCommit" disabled={(options?.commits.length ?? 0) < 2}>
+          {T.compare.lastCommit}
+        </option>
+        <option value="custom">{T.compare.custom}</option>
+        <option value="branch">{T.compare.branch}</option>
+      </select>
+      {data && (
+        <span className="compare__chips" role="group" aria-label={T.compare.show}>
+          {/* only the kinds that occur (no "Added 0"); Links shows the changed links instead of the items */}
+          {KINDS.filter((k) => counts[k] > 0).map((k) => (
+            <button
+              key={k}
+              type="button"
+              className={kinds.has(k) && tab === 'items' ? `chip chip--${k} chip--on` : `chip chip--${k}`}
+              aria-pressed={kinds.has(k) && tab === 'items'}
+              onClick={() => {
+                setTab('items')
+                toggleKind(k)
+              }}
+            >
+              {kindLabel(k)} {counts[k]}
             </button>
-            <button type="button" className="btn" onClick={() => void exportAs('markdown')} title={T.compare.exportMdTooltip}>
-              {T.compare.exportMd}
-            </button>
-          </>
-        )}
-        <button type="button" className="btn" onClick={props.onClose}>
-          {T.changesView.close}
+          ))}
+          <button type="button" className={tab === 'links' ? 'chip chip--on' : 'chip'} aria-pressed={tab === 'links'} onClick={() => setTab(tab === 'links' ? 'items' : 'links')}>
+            {T.compare.linksChip(linksAdded, linksRemoved)}
+          </button>
+          {data.schema && <span className="chip chip--static chip--warn">{T.compare.schemaChanged}</span>}
+        </span>
+      )}
+      {data && <input className="input compare__filter" type="search" placeholder={T.compare.filter} aria-label={T.compare.filterLabel} value={filter} onChange={(e) => setFilter(e.target.value)} />}
+      {uncommitted && data && (git?.changes.length ?? 0) > 0 && (
+        <span className="changes-view__bulk" role="group" aria-label={T.changesView.bulk}>
+          {confirmMany ? (
+            <>
+              <span>{confirmMany === 'all' ? T.changesView.discardAllAsk(git?.changes.length ?? 0) : T.changesView.discardPickedAsk(picked.size)}</span>
+              <button
+                type="button"
+                className="btn btn--small btn--danger"
+                disabled={locked !== null}
+                onClick={() =>
+                  void act(async () => {
+                    const paths = confirmMany === 'all' ? (git?.changes.map((x) => x.path) ?? []) : [...new Set((data.entries ?? []).filter((e) => picked.has(e.id)).flatMap((e) => e.paths))]
+                    await props.onDiscardPaths(paths)
+                    setPicked(new Set())
+                    setConfirmMany(null)
+                  })
+                }
+              >
+                {confirmMany === 'all' ? T.changesView.discardAll : T.changesView.discardPicked(picked.size)}
+              </button>
+              <button type="button" className="btn btn--small" onClick={() => setConfirmMany(null)}>
+                {T.changesPanel.keep}
+              </button>
+            </>
+          ) : (
+            <>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={visible.length > 0 && visible.every((e) => picked.has(e.id))}
+                  onChange={(e) => setPicked(e.target.checked ? new Set(visible.map((x) => x.id)) : new Set())}
+                />
+                {T.changesView.pickAll}
+              </label>
+              {picked.size > 0 && (
+                <button type="button" className="btn btn--small btn--danger-outline" disabled={locked !== null} title={locked ?? undefined} onClick={() => setConfirmMany('picked')}>
+                  {T.changesView.discardPicked(picked.size)}
+                </button>
+              )}
+              <button type="button" className="btn btn--small btn--danger-outline" disabled={locked !== null} title={locked ?? undefined} onClick={() => setConfirmMany('all')}>
+                {T.changesView.discardAll}
+              </button>
+            </>
+          )}
+        </span>
+      )}
+      {/* UI-1 (UI/UX review 1.0.4): Export, Commit… and Close stay together at the end; only the rest wraps */}
+      <span className="changes-view__end">
+      {!uncommitted && data && (
+        <>
+          <button type="button" className="btn" onClick={() => void exportAs('csv')} title={T.compare.exportCsvTooltip}>
+            {T.compare.exportCsv}
+          </button>
+          <button type="button" className="btn" onClick={() => void exportAs('markdown')} title={T.compare.exportMdTooltip}>
+            {T.compare.exportMd}
+          </button>
+        </>
+      )}
+      {uncommitted && git && props.onCommitResult && (
+        <button type="button" className="btn btn--primary" ref={commitButton} aria-expanded={commitOpen} aria-controls="commit-panel" onClick={() => setCommitOpen(!commitOpen)}>
+          {T.changesView.openCommit}
         </button>
-      </div>
+      )}
+      <button type="button" className="btn" onClick={props.onClose}>
+        {T.changesView.close}
+      </button>
+      </span>
+    </div>
+  )
+
+  return (
+    <section className="changes-view" aria-label={T.changesView.label}>
+    <div className="compare">
+      {bar}
       {exported && (
         <p className="compare__pull" role="status">
           {T.compare.exportedTo(exported)}{' '}
@@ -256,7 +466,6 @@ export function ChangesView(props: {
           </button>
         </p>
       )}
-
       {c.preset === 'custom' && options && (
         <div className="compare__custom">
           <label className="field">
@@ -328,19 +537,6 @@ export function ChangesView(props: {
               <span className="muted-inline">{T.compare.rangeFrom}</span> {data.from.label} <span className="muted-inline">{T.compare.rangeTo}</span> {data.to.label}
             </p>
           )}
-          <div className="compare__chips" role="group" aria-label={T.compare.show}>
-            {/* only the kinds that occur (no "Added 0") */}
-            {KINDS.filter((k) => counts[k] > 0).map((k) => (
-              <button key={k} type="button" className={kinds.has(k) ? `chip chip--${k} chip--on` : `chip chip--${k}`} aria-pressed={kinds.has(k)} disabled={counts[k] === 0} onClick={() => toggleKind(k)}>
-                {kindLabel(k)} {counts[k]}
-              </button>
-            ))}
-            <span className="chip chip--static">{T.compare.linksChip(linksAdded, linksRemoved)}</span>
-            {data.schema && <span className="chip chip--static chip--warn">{T.compare.schemaChanged}</span>}
-            <span className="toolbar__spacer" />
-            <input className="input compare__filter" type="search" placeholder={T.compare.filter} aria-label={T.compare.filterLabel} value={filter} onChange={(e) => setFilter(e.target.value)} />
-          </div>
-
           {/* the schema details fold away; the chip above already says the settings changed */}
           {data.schema && (
             <details className="compare__schema">
@@ -349,71 +545,14 @@ export function ChangesView(props: {
             </details>
           )}
 
-          {uncommitted && (git?.changes.length ?? 0) > 0 && (
-            <div className="changes-view__bulk" role="group" aria-label={T.changesView.bulk}>
-              {confirmMany ? (
-                <>
-                  <span>{confirmMany === 'all' ? T.changesView.discardAllAsk(git?.changes.length ?? 0) : T.changesView.discardPickedAsk(picked.size)}</span>
-                  <button
-                    type="button"
-                    className="btn btn--small btn--danger"
-                    disabled={locked !== null}
-                    onClick={() =>
-                      void act(async () => {
-                        const paths =
-                          confirmMany === 'all' ? (git?.changes.map((x) => x.path) ?? []) : [...new Set((data.entries ?? []).filter((e) => picked.has(e.id)).flatMap((e) => e.paths))]
-                        await props.onDiscardPaths(paths)
-                        setPicked(new Set())
-                        setConfirmMany(null)
-                      })
-                    }
-                  >
-                    {confirmMany === 'all' ? T.changesView.discardAll : T.changesView.discardPicked(picked.size)}
-                  </button>
-                  <button type="button" className="btn btn--small" onClick={() => setConfirmMany(null)}>
-                    {T.changesPanel.keep}
-                  </button>
-                </>
-              ) : (
-                <>
-                  <label className="check">
-                    <input
-                      type="checkbox"
-                      checked={visible.length > 0 && visible.every((e) => picked.has(e.id))}
-                      onChange={(e) => setPicked(e.target.checked ? new Set(visible.map((x) => x.id)) : new Set())}
-                    />
-                    {T.changesView.pickAll}
-                  </label>
-                  {picked.size > 0 && (
-                    <button type="button" className="btn btn--small btn--danger-outline" disabled={locked !== null} title={locked ?? undefined} onClick={() => setConfirmMany('picked')}>
-                      {T.changesView.discardPicked(picked.size)}
-                    </button>
-                  )}
-                  <span className="toolbar__spacer" />
-                  <button type="button" className="btn btn--small btn--danger-outline" disabled={locked !== null} title={locked ?? undefined} onClick={() => setConfirmMany('all')}>
-                    {T.changesView.discardAll}
-                  </button>
-                </>
-              )}
-            </div>
-          )}
-
-          <div className="tabs compare__tabs" role="tablist" aria-label={T.compare.view} onKeyDown={onTabListKeyDown} ref={rovingTabs}>
-            <button type="button" role="tab" aria-selected={tab === 'items'} className={tab === 'items' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'} onClick={() => setTab('items')}>
-              {T.compare.itemsTab(data.entries.length)}
-            </button>
-            <button type="button" role="tab" aria-selected={tab === 'links'} className={tab === 'links' ? 'tabs__tab tabs__tab--active' : 'tabs__tab'} onClick={() => setTab('links')}>
-              {T.compare.linksTab(data.links.length)}
-            </button>
-          </div>
-
           {tab === 'items' ? (
             data.entries.length === 0 && data.reviewedOnly.length === 0 ? (
               <p className="muted compare__empty">{uncommitted ? T.changesPanel.none : T.compare.noChange}</p>
             ) : (
               //c: the changed items on the left like the files of a GitHub pull request,
               // every change one after another on the right
-              <div className="compare__body">
+              <div className={listHidden ? 'compare__body compare__body--no-list' : 'compare__body'} style={listStyle}>
+                {!listHidden && (
                 <ul className="compare__list compare__files scroll" aria-label={T.compare.changedItems}>
                   {visible.slice(0, shown).map((e) => (
                     <li key={e.id} className={uncommitted ? 'changes-view__item' : undefined}>
@@ -491,6 +630,8 @@ export function ChangesView(props: {
                     </li>
                   )}
                 </ul>
+                )}
+                {!listHidden && listHandle}
 
                 <div className="compare__diffs scroll" ref={diffsRef} role="region" aria-label={T.compare.allChanges}>
                   {range.from > 0 && (
@@ -583,7 +724,76 @@ export function ChangesView(props: {
           {shownOther(data.otherFiles).length > 0 && <p className="muted-inline compare__other">{T.compare.otherFiles(shownOther(data.otherFiles).join(', '))}</p>}
         </>
       )}
+    </div>
+      {/* CR104-04: kept while the view is open (only hidden), so a message typed and closed is still there */}
+      {uncommitted && git && props.onCommitResult && (
+        <CommitPanel
+          open={commitOpen}
+          git={git}
+          blocked={props.blocked}
+          onResult={props.onCommitResult}
+          {...(props.onPush ? { onPush: props.onPush } : {})}
+          onClose={() => {
+            setCommitOpen(false)
+            commitButton.current?.focus()
+          }}
+        />
+      )}
     </section>
+  )
+}
+
+/**
+ * The commit panel (1.0.4, the owner): opens beside the changes like the "new item" panel — summary, optional details,
+ * author with "Change…", what gets committed, then Commit (and Commit and push). Esc or × closes it.
+ */
+function CommitPanel(props: { open: boolean; git: GitState; blocked: string | null; onResult: (r: GitResult) => void; onPush?: () => void; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement | null>(null)
+  // opened: the keyboard starts in the summary
+  useEffect(() => {
+    if (props.open) ref.current?.querySelector<HTMLInputElement>('.changes__commit input')?.focus()
+  }, [props.open])
+  // 1.0.5 (the owner): a small window in the middle, like "New document" — not a side panel. It stays mounted (hidden)
+  // while the Changes view is open, so a typed message survives closing it (CR104-04).
+  return (
+    <div className="modal" role="presentation" hidden={!props.open}>
+      <div
+        id="commit-panel"
+        ref={ref}
+        className="modal__panel modal__panel--narrow commit-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-label={T.changesView.commitLabel}
+        onKeyDown={(e) => {
+          // CR104-05: Esc inside the "Change…" form or a confirmation is left to them
+          if (e.key === 'Escape' && !(e.target as HTMLElement).closest('.changes__identity, .changes__undo')) {
+            e.stopPropagation()
+            props.onClose()
+          }
+        }}
+      >
+        <header className="modal__header">
+          <h2 className="modal__title">{T.changesView.commitTitle}</h2>
+          <button type="button" className="icon-btn" aria-label={T.common.close} title={T.common.close} onClick={props.onClose}>
+            <Icon name="close" />
+          </button>
+        </header>
+        <div className="modal__body commit-panel__body">
+          {/* with nothing to commit only "Undo last commit" is left here; the view says "No uncommitted changes" once */}
+          <CommitTools
+            state={props.git}
+            blockedReason={props.blocked}
+            // a done commit (or undo) closes the window, like "New document" after Create
+            onResult={(r) => {
+              props.onResult(r)
+              if (r.ok) props.onClose()
+            }}
+            note={T.changesPanel.subtitle}
+            {...(props.onPush ? { onPush: props.onPush } : {})}
+          />
+        </div>
+      </div>
+    </div>
   )
 }
 
@@ -607,26 +817,6 @@ function LinkList({ schema, links, filter, onOpen }: { schema: Schema; links: Li
         </li>
       ))}
     </ul>
-  )
-}
-
-/**
- * The commit panel next to the Changes view when it shows uncommitted changes. Comparing other versions has
- * no side panel since 0.19.0: what is compared and the export sit at the top of the Changes view.
- */
-export function ChangesSide(props: { git: GitState; blocked: string | null; onResult: (r: GitResult) => void; onPush: () => void }) {
-  return (
-    <aside className="editor changes scroll" aria-label={T.changesView.commitLabel}>
-      <header className="editor__header">
-        <div>
-          <h2 className="editor__heading">{T.changesView.commitTitle}</h2>
-          <div className="editor__type">{T.changesPanel.subtitle}</div>
-        </div>
-      </header>
-      <div className="editor__body">
-        <CommitTools state={props.git} blockedReason={props.blocked} onResult={props.onResult} onPush={props.onPush} />
-      </div>
-    </aside>
   )
 }
 

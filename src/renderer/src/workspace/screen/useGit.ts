@@ -5,6 +5,7 @@ import type { GitResult, GitState, MergePlan } from '../../../../shared/api'
 import { T } from '../../../../shared/text'
 import { errorMessage } from '../../lib/hooks'
 import { beginActivity } from '../../lib/activity'
+import { withHooksAnswer } from '../../lib/hooksGate'
 import type { GitNotice } from '../GitPanels'
 
 export function useGit(opts: { dataVersion: number; dirty: boolean; afterChange: () => Promise<void> }) {
@@ -33,6 +34,10 @@ export function useGit(opts: { dataVersion: number; dirty: boolean; afterChange:
     }
   }, [dataVersion])
 
+  // the core's own messages that no single call returns (1.0.3: saved files the disk did not confirm) — shown here,
+  // in the same notice line as Git's outcomes, so they cannot be missed
+  useEffect(() => window.reqochet.onWorkspaceNotice((message) => setNotice({ ok: false, message })), [])
+
   const blocked = dirty ? T.git.blocked : null
   const dismiss = useCallback(() => setNotice(null), [])
 
@@ -42,7 +47,7 @@ export function useGit(opts: { dataVersion: number; dirty: boolean; afterChange:
     setNotice(null)
     const endActivity = beginActivity() // the eyes look busy while Git works
     try {
-      const r = await op()
+      const r = await withHooksAnswer(op)
       setState(r.state)
       if (!r.ok && r.plan) {
         setPlan(r.plan) // the merge window asks; nothing changed yet
@@ -83,7 +88,7 @@ export function useGit(opts: { dataVersion: number; dirty: boolean; afterChange:
     setBusy(T.git.pushing)
     setNotice(null)
     try {
-      const r = await window.reqochet.publishToRemote(url)
+      const r = await withHooksAnswer(() => window.reqochet.publishToRemote(url))
       setState(r.state)
       setNotice({ ok: r.ok, message: r.message, ...(r.neutral ? { neutral: true } : {}) })
     } catch (e) {
@@ -124,6 +129,8 @@ export function useGit(opts: { dataVersion: number; dirty: boolean; afterChange:
     busy,
     notice,
     dismiss,
+    /** Shows a short outcome in the notice line (1.0.3: a kept copy restored). */
+    say: (message: string) => setNotice({ ok: true, message }),
     blocked,
     run,
     onPanelResult,

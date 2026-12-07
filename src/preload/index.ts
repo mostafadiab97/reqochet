@@ -2,9 +2,9 @@
 // Every call is built from the `Channels` table: adding a call needs no change here — except calls
 // answered here without the core (`pathOfDroppedFile`, which only Electron's preload can answer).
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
-import { Channels, type InvokeMethod, type ReqochetApi, type UpdateStatus } from '../shared/api'
+import { Channels, type ExportProgress, type InvokeMethod, type ReqochetApi, type UpdateStatus } from '../shared/api'
 
-const special = new Set<string>(['onUpdateStatus', 'reportUiError', 'updateStatusChanged'])
+const special = new Set<string>(['onUpdateStatus', 'onWorkspaceNotice', 'onExportProgress', 'reportUiError', 'updateStatusChanged', 'workspaceNotice', 'exportProgress'])
 const invokers = Object.fromEntries(
   (Object.keys(Channels) as (keyof typeof Channels)[])
     .filter((name) => !special.has(name))
@@ -19,6 +19,16 @@ const api: ReqochetApi = {
     const handler = (_e: Electron.IpcRendererEvent, status: UpdateStatus): void => listener(status)
     ipcRenderer.on(Channels.updateStatusChanged, handler)
     return () => ipcRenderer.removeListener(Channels.updateStatusChanged, handler)
+  },
+  onWorkspaceNotice: (listener) => {
+    const handler = (_e: Electron.IpcRendererEvent, message: string): void => listener(message)
+    ipcRenderer.on(Channels.workspaceNotice, handler)
+    return () => ipcRenderer.removeListener(Channels.workspaceNotice, handler)
+  },
+  onExportProgress: (listener) => {
+    const handler = (_e: Electron.IpcRendererEvent, progress: ExportProgress): void => listener(progress)
+    ipcRenderer.on(Channels.exportProgress, handler)
+    return () => ipcRenderer.removeListener(Channels.exportProgress, handler)
   }
 }
 

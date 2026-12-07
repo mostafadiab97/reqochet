@@ -1,11 +1,12 @@
-import { createHash } from 'node:crypto'
-import { documentOfPath } from '../../shared/domain'
-import { mkdir, readdir, readFile, lstat, stat, writeFile, rmdir } from 'node:fs/promises'
+import { createHash, randomBytes } from 'node:crypto'
+import { documentOfPath, isKeptCopyPath, KEPT_COPY_PATTERN, type KeptCopy } from '../../shared/domain'
+import { mkdir, open as openFile, readdir, readFile, lstat, stat, writeFile, rmdir } from 'node:fs/promises'
+import { constants } from 'node:fs'
 import { basename, dirname, isAbsolute, join } from 'node:path'
 import { generateId, ITEM_FILE_EXTENSION, parseItemFile, serializeItem, type FieldValue, type Item } from '../items'
 import { isMap, isSeq, parseDocument, type YAMLMap, type YAMLSeq } from 'yaml'
 import { parseSchema, type CoverageRule, type FieldDef } from '../schema'
-import { removeFile, renameFile, writeFileAtomic } from '../safe-files'
+import { flushFile, NotReadableError, readPlainFile, removeFile, renameFile, writeFileAtomic } from '../safe-files'
 import { checkRepository } from './checks'
 import { ConflictError } from './errors'
 import { T } from '../../shared/text'
@@ -24,6 +25,11 @@ const ITEMS_DIR = 'items'
 /** The first document of a new project (the requirements folder holds only document folders). */
 export const FIRST_DOCUMENT = 'Specification'
 /** An item file larger than this is reported, not read (a requirement is text). */
+/** schema.yaml is read like an item file: a plain file of at most 1 MB (SEC-WP4-03, 1.0.5). */
+const MAX_SCHEMA_BYTES = 1_000_000
+const readSchema = (file: string): Promise<string> => readPlainFile(file, MAX_SCHEMA_BYTES)
+const schemaProblem = (e: Error): string => ((e as NotReadableError).reason === 'not-plain' ? T.coreMsg.notPlainFile : T.coreMsg.fileTooLarge(MAX_SCHEMA_BYTES / 1_000_000))
+
 const MAX_ITEM_FILE_BYTES = 5_000_000
 /** True when the name can be a document folder: a plain folder name, not hidden. */
 export const isDocumentName = (name: string): boolean =>
@@ -86,9 +92,10 @@ export function createFileRepositoryStore(defaultSchemaFile: string): Repository
     const schemaFile = join(folder, metaDir, SCHEMA_FILE)
     let schemaText: string
     try {
-      schemaText = await readFile(schemaFile, 'utf8')
-    } catch {
-      throw new Error(T.coreMsg.noRequirementsFolder(root, `${REQUIREMENTS_FOLDER}/${META_DIR}/${SCHEMA_FILE}`))
+      schemaText = await readSchema(schemaFile)
+    } catch (e) {
+      if (e instanceof Error && e.name === 'NotReadableError') throw new Error(schemaProblem(e), { cause: e })
+      throw new Error(T.coreMsg.noRequirementsFolder(root, `${REQUIREMENTS_FOLDER}/${META_DIR}/${SCHEMA_FILE}`), { cause: e })
     }
     const { schema, problems: schemaProblems } = parseSchema(schemaText)
     const fieldIds = new Set(schema.fields.map((f) => f.id))
@@ -104,10 +111,10 @@ export function createFileRepositoryStore(defaultSchemaFile: string): Repository
     // An ID becomes a file name: it must be a plain name that stays inside its document. Older or
     // hand-written IDs in other formats are allowed; separators, "..", ":" and control characters are not.
     const defaultPath = (id: string, document?: string): string => {
-      if (!isSafeFileId(id)) throw new Error(`"${id}" cannot be used as an item ID: it must not contain / \\ : .. or control characters.`)
+      if (!isSafeFileId(id)) throw new Error(T.coreMsg.badItemId(id))
       const doc = document ?? defaultDocument
       if (doc === '') return `${id}${ITEM_FILE_EXTENSION}` // a loose item stays loose
-      if (!isDocumentName(doc)) throw new Error(`"${doc}" cannot be used as a document name.`)
+      if (!isDocumentName(doc)) throw new Error(T.coreMsg.badDocumentName(doc))
       return `${doc}/${id}${ITEM_FILE_EXTENSION}`
     }
     // An item's file is normally <document>/<ID>.md, but a file renamed by hand still holds its item: the caller's
@@ -136,6 +143,47 @@ export function createFileRepositoryStore(defaultSchemaFile: string): Repository
       return r.ok ? { ok: true, item: r.item, revision: revisionOf(content) } : { ok: false, error: r.error, revision: revisionOf(content) }
     }
 
+    /**
+     * The file a kept copy was meant to replace (CR102-16), or null when `rel` is not a kept copy's name: an item file's
+     * copy in requirements/ or a document folder, or schema.yaml's in the project folder. Nothing else is ever touched.
+     */
+    const keptCopyTarget = (rel: string): string | null => {
+      const m = KEPT_COPY_PATTERN.exec(rel)
+      if (!m || !isKeptCopyPath(rel)) return null
+      const [, dir, name] = m as unknown as [string, string | undefined, string]
+      if (dir === metaDir) return name === SCHEMA_FILE ? `${dir}/${name}` : null
+      if (dir !== undefined && !isDocumentName(dir)) return null
+      return name.endsWith(ITEM_FILE_EXTENSION) ? (dir ? `${dir}/${name}` : name) : null
+    }
+    const describeKeptCopy = async (rel: string, mtimeMs: number): Promise<KeptCopy> => {
+      const target = keptCopyTarget(rel) as string
+      const kind = target.endsWith(ITEM_FILE_EXTENSION) ? 'item' : 'other'
+      // CR103-10: only plain files, and nothing over the item-file limit is read whole (as readAt)
+      const plain = async (path: string) => {
+        const info = await lstat(path).catch(() => null)
+        return info?.isFile() && info.size <= MAX_ITEM_FILE_BYTES ? info : null
+      }
+      const copyInfo = await plain(join(folder, rel))
+      const targetInfo = await plain(join(folder, target))
+      const copyText = copyInfo ? await readFile(join(folder, rel), 'utf8').catch(() => null) : null
+      const targetText = targetInfo ? await readFile(join(folder, target), 'utf8').catch(() => null) : null
+      const parsed = kind === 'item' && copyText !== null ? parseItemFile(copyText, fieldIds) : null
+      return {
+        path: rel,
+        target,
+        kind,
+        ...(parsed?.ok ? { id: parsed.item.id, title: parsed.item.title } : {}),
+        date: new Date(mtimeMs).toISOString(),
+        restorable: parsed?.ok === true,
+        sameAsSaved: copyText !== null && copyText === targetText,
+        // CR103-05: a file deleted since counts as changed (Restore asks again before re-creating it)
+        changedSince: targetInfo === null || targetInfo.mtimeMs > mtimeMs
+      }
+    }
+
+    /** Files written without a flush, waiting for `flushWrites` at the end of the action (1.0.3). */
+    const unflushed = new Set<string>()
+
     const repo: RequirementsRepo = {
       root,
       folder,
@@ -145,7 +193,7 @@ export function createFileRepositoryStore(defaultSchemaFile: string): Repository
       schemaRevision: revisionOf(schemaText),
 
       async writeSchemaFields(fields, expectedRevision) {
-        const current = await readFile(schemaFile, 'utf8')
+        const current = await readSchema(schemaFile)
         if (revisionOf(current) !== expectedRevision) {
           throw new ConflictError('schema.yaml was changed outside reqochet since the repository was opened. Refresh and try again.')
         }
@@ -191,7 +239,7 @@ export function createFileRepositoryStore(defaultSchemaFile: string): Repository
       listDocuments,
 
       async writeSchemaTypes(itemTypes, linkTypes, expectedRevision) {
-        const current = await readFile(schemaFile, 'utf8')
+        const current = await readSchema(schemaFile)
         if (revisionOf(current) !== expectedRevision) {
           throw new ConflictError('schema.yaml was changed outside reqochet since the repository was opened. Refresh and try again.')
         }
@@ -252,7 +300,7 @@ export function createFileRepositoryStore(defaultSchemaFile: string): Repository
       },
 
       async writeSchemaRules(rules, expectedRevision) {
-        const current = await readFile(schemaFile, 'utf8')
+        const current = await readSchema(schemaFile)
         if (revisionOf(current) !== expectedRevision) {
           throw new ConflictError('schema.yaml was changed outside reqochet since the repository was opened. Refresh and try again.')
         }
@@ -320,6 +368,20 @@ export function createFileRepositoryStore(defaultSchemaFile: string): Repository
 
       async readItemFile(path, opts) {
         try {
+          if (opts?.listed?.path === path && constants.O_NOFOLLOW !== undefined) {
+            // 1.0.4: a file the listing just checked is opened once — not following a link (QA-104-01: a file swapped
+            // for a link after the listing) — and its size is taken from the open file. Windows has no such flag
+            // (the 1.0.4-next.2 test build followed the link there), so it keeps the check below.
+            const handle = await openFile(join(folder, path), constants.O_RDONLY | constants.O_NOFOLLOW)
+            try {
+              const info = await handle.stat()
+              if (!info.isFile()) return { ok: false, error: T.coreMsg.notPlainFile }
+              if (info.size > MAX_ITEM_FILE_BYTES) return { ok: false, error: T.coreMsg.fileTooLarge(MAX_ITEM_FILE_BYTES / 1_000_000) }
+              return parseItemFile(await handle.readFile('utf8'), opts?.allKeysAsFields ? ALL_KEYS : fieldIds)
+            } finally {
+              await handle.close()
+            }
+          }
           const info = await lstat(join(folder, path))
           if (!info.isFile()) return { ok: false, error: T.coreMsg.notPlainFile }
           if (info.size > MAX_ITEM_FILE_BYTES) return { ok: false, error: T.coreMsg.fileTooLarge(MAX_ITEM_FILE_BYTES / 1_000_000) }
@@ -339,11 +401,11 @@ export function createFileRepositoryStore(defaultSchemaFile: string): Repository
         // the file keeps its document; a loose file goes into the default document
         const to = defaultPath(id, documentOfPath(from))
         if (from === to) return to
-        if (await exists(join(folder, to))) throw new Error(`${to} already exists; the file ${from} was not renamed.`)
+        if (await exists(join(folder, to))) throw new Error(T.coreMsg.renameTargetExists(to, from))
         const current = await readFile(join(folder, from), 'utf8').catch(() => null)
-        if (current === null) throw new Error(`${from} could not be read.`)
+        if (current === null) throw new Error(T.coreMsg.couldNotRead(from))
         const r = parseItemFile(current, fieldIds)
-        if (!r.ok || r.item.id !== id) throw new Error(`${from} does not contain the item ${id}.`)
+        if (!r.ok || r.item.id !== id) throw new Error(T.coreMsg.notTheItem(from, id))
         await renameFile(join(folder, from), join(folder, to))
         return to
       },
@@ -354,7 +416,7 @@ export function createFileRepositoryStore(defaultSchemaFile: string): Repository
 
       async loadAll(): Promise<LoadResult> {
         const files = await repo.listItemFiles()
-        const results = await mapLimit(files, READ_CONCURRENCY, (f) => repo.readItemFile(f.path))
+        const results = await mapLimit(files, READ_CONCURRENCY, (f) => repo.readItemFile(f.path, { listed: f }))
         const items: Item[] = []
         const fileProblems: LoadResult['fileProblems'] = []
         const fileNameIds = new Map<Item, string>()
@@ -391,7 +453,7 @@ export function createFileRepositoryStore(defaultSchemaFile: string): Repository
       async writeItem(item, options = {}) {
         // the file this save writes; the conflict check reads that same file (a duplicated ID must not let the
         // check or the write land on the other copy; a new item is checked in its own document)
-        if (options.path !== undefined && !isSafeItemPath(options.path)) throw new Error(`"${options.path}" is not an item file inside the requirements folder.`)
+        if (options.path !== undefined && !isSafeItemPath(options.path)) throw new Error(T.coreMsg.notAnItemPath(options.path))
         const rel = options.path ?? pathOf(item.id, item.document)
         const file = join(folder, rel)
         const current = await readAt(rel)
@@ -408,12 +470,67 @@ export function createFileRepositoryStore(defaultSchemaFile: string): Repository
           }
         }
         // Never overwrite a file a person edited into a state reqochet cannot read: their text would be lost.
-        if (current && !current.ok) throw new Error(`${basename(file)} cannot be read (${current.error}); fix it before saving over it.`)
+        if (current && !current.ok) throw new Error(T.coreMsg.fixBeforeSaving(basename(file), current.error))
         await mkdir(dirname(file), { recursive: true })
         const content = serializeItem(item, schema)
         // flushed only for a single save (the editor's), not for bulk writes (import, change many…) — see writeFileAtomic
         await atomicWrite(file, content, options.flush === true)
+        if (options.flush === true) unflushed.delete(file)
+        else unflushed.add(file)
         return revisionOf(content)
+      },
+
+      async keptCopies(opts = {}) {
+        const minAge = opts.minAgeMs ?? 60_000
+        const now = Date.now()
+        const found: KeptCopy[] = []
+        for (const d of ['', metaDir, ...(await listDocuments())]) {
+          const names = await readdir(d ? join(folder, d) : folder).catch(() => [] as string[])
+          for (const n of names) {
+            const rel = d ? `${d}/${n}` : n
+            if (!keptCopyTarget(rel)) continue
+            const info = await lstat(join(folder, rel)).catch(() => null)
+            // with no minimum age nothing is left out: on Windows a file written a moment ago can carry a time a little
+            // ahead of the clock (the 1.0.3 test build), and right after a failed save exactly that copy matters
+            if (!info?.isFile() || (minAge > 0 && now - info.mtimeMs < minAge)) continue
+            found.push(await describeKeptCopy(rel, info.mtimeMs))
+          }
+        }
+        return found.sort((a, b) => (a.date > b.date ? -1 : a.date < b.date ? 1 : 0))
+      },
+
+      async writeKeptCopy(rel, content) {
+        const copy = `${rel}.${randomBytes(4).toString('hex')}.tmp`
+        if (!keptCopyTarget(copy)) throw new Error(T.coreMsg.notKeptCopy(copy))
+        // a new file only (never over another one), in the item's own folder
+        await writeFile(join(folder, copy), content, { encoding: 'utf8', flag: 'wx' })
+        return copy
+      },
+
+      async removeKeptCopy(path) {
+        if (!keptCopyTarget(path)) throw new Error(T.coreMsg.notKeptCopy(path))
+        // SEC-103-03: only a plain file in a real folder (a document folder that is a link is not followed)
+        const parts = path.split('/')
+        const dir = parts.length > 1 ? await lstat(join(folder, parts[0] as string)).catch(() => null) : null
+        const file = await lstat(join(folder, path)).catch(() => null)
+        if ((parts.length > 1 && !dir?.isDirectory()) || (file && !file.isFile())) throw new Error(T.coreMsg.notKeptCopy(path))
+        await removeFile(join(folder, path))
+      },
+
+      async flushWrites() {
+        const files = [...unflushed]
+        unflushed.clear()
+        const failed: { path: string; message: string }[] = []
+        // 8 at a time: on Windows a flush pass at the end costs ~0.3 ms per file (more at once does not help)
+        let next = 0
+        const worker = async (): Promise<void> => {
+          while (next < files.length) {
+            const file = files[next++] as string
+            await flushFile(file).catch((e: unknown) => failed.push({ path: file, message: (e as Error).message }))
+          }
+        }
+        await Promise.all(Array.from({ length: Math.min(8, files.length) }, worker))
+        return { flushed: files.length - failed.length, failed }
       },
 
       async deleteItem(id, options = {}) {

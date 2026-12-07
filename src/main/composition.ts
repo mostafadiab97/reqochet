@@ -1,7 +1,8 @@
 // COMPOSITION ROOT — the single place where modules are created and connected.
 // To swap a module for another implementation, change its line here; nothing else needs to know.
+import { createWorkerRunner, type WorkerRunner } from './formatWorker'
 import { dirname, join } from 'node:path'
-import { createSystemGitAdapter, type GitAdapter } from '../modules/git-adapter'
+import { createSystemGitAdapter, gitTimeSoFar, type GitAdapter } from '../modules/git-adapter'
 import { createSqliteIndexCache } from '../modules/index-cache'
 import { createFileLogger, type Logger } from '../modules/logger'
 import { createFileRepositoryStore, type RepositoryStore } from '../modules/repository-store'
@@ -18,6 +19,8 @@ export interface Services {
   updater: UpdateService
   repositories: RepositoryStore
   workspace: WorkspaceService
+  /** 1.0.5: export jobs in a worker thread (the window never freezes; Cancel stops them). */
+  exports: WorkerRunner
   /** The in-app release self-test on a practice repository (Diagnostics). */
   releaseSelfTest(): Promise<ReleaseSelfTestResult>
 }
@@ -33,15 +36,20 @@ export interface Paths {
   userDir: string
   /** True for an installed build; enables self-updating. */
   packaged: boolean
+  /** 1.0.5: the built export worker (out/main/exportWorker.js); missing → exports run in the main thread. */
+  exportWorkerFile?: string
 }
 
-export function createServices(paths: Paths, version = '0.0.0'): Services {
+/** `notify`: shows a message in the open windows (1.0.3: a flush at the end of an action failed). */
+export function createServices(paths: Paths, version = '0.0.0', notify?: (message: string) => void): Services {
   const log = createFileLogger(paths.logDir)
   const git = createSystemGitAdapter()
   // New requirements folders start from the shipped default schema.
   const repositories = createFileRepositoryStore(join(paths.configDir, 'default-schema.yaml'))
+  const exports = createWorkerRunner(paths.exportWorkerFile ?? '', log)
   return {
     log,
+    exports,
     git,
     repositories,
     theme: createFileThemeService(paths.configDir, paths.resourceDir, paths.userDir),
@@ -56,6 +64,7 @@ export function createServices(paths: Paths, version = '0.0.0'): Services {
     releaseSelfTest: () =>
       runReleaseSelfTest({
         version,
+        gitTime: gitTimeSoFar,
         gitVersion: async () => {
           const g = await git.getGitInfo()
           return g.installed ? g.version : null
@@ -66,7 +75,8 @@ export function createServices(paths: Paths, version = '0.0.0'): Services {
             store: repositories,
             git,
             openIndex: (root) => createSqliteIndexCache(join(userDir, 'cache', cacheFileName(root))),
-            openIndexAt: (file) => createSqliteIndexCache(file),
+            // CR103-12: an old version's index is opened beside the current one — SQLite's defaults, no extra memory
+            openIndexAt: (file) => createSqliteIndexCache(file, { pageCache: false }),
             userDir,
             log: { info: () => {}, warn: (m) => log.warn(`Self-test: ${m}`), error: (m, e) => log.error(`Self-test: ${m}`, e) }
           })
@@ -77,9 +87,12 @@ export function createServices(paths: Paths, version = '0.0.0'): Services {
       // One index file per repository, outside the repository: %APPDATA%\reqochet\cache\<hash>.sqlite
       openIndex: (root) => createSqliteIndexCache(join(paths.userDir, 'cache', cacheFileName(root))),
       // an old version's temporary index: in cache\versions\, emptied at start
-      openIndexAt: (file) => createSqliteIndexCache(file),
+      // CR103-12: an old version's index is opened beside the current one — SQLite's defaults, no extra memory
+      openIndexAt: (file) => createSqliteIndexCache(file, { pageCache: false }),
       userDir: paths.userDir,
-      log
+      log,
+      notify,
+      formats: exports
     })
   }
 }

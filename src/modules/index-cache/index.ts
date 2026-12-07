@@ -5,6 +5,7 @@
 import type { CoverageRule, IndexedItem, ItemIssue, ItemQuery, LinkRef, QueryResult } from '../../shared/domain'
 import type { RequirementsRepo } from '../repository-store'
 import { createSqliteIndexCache, preview } from './sqliteIndex'
+export type { SqliteIndexOptions } from './sqliteIndex'
 
 export type { IndexedItem, SortKey, ItemQuery, QueryResult, LinkRef } from '../../shared/domain'
 

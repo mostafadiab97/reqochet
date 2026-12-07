@@ -1,5 +1,5 @@
 // 0.25.0: export the requirements as a Word document, a PDF and a web page from the Export dialog.
-import { copyFileSync, readFileSync } from 'node:fs'
+import { copyFileSync, existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import JSZip from 'jszip'
 import { gitRepo, launch, more, newItem, outDir, scenario, temp } from '../harness.mjs'
@@ -51,6 +51,47 @@ await scenario('E2E document export', async (ctx) => {
   await notice('spec.pdf').waitFor({ timeout: 30_000 })
   const bytes = readFileSync(pdf)
   check(bytes.subarray(0, 5).toString('latin1') === '%PDF-' && bytes.length > 2000, `a real PDF file (${bytes.length} bytes)`)
+  // 1.0.3: printed in parts and joined — the link list (named destinations) and the links come through the join
+  const latin = bytes.toString('latin1')
+  // T-5 (review 1.0.4): the list must hold real targets — a name with a page — not only be there
+  const dests = /\/Dests\s*<<([\s\S]*?)>>/.exec(latin)?.[1] ?? ''
+  const targets = [...dests.matchAll(/\/(\S+)\s*\[\s*\d+ 0 R/g)].length
+  check(targets >= 2 && /\/Subtype\s*\/Link/.test(latin), `the joined PDF keeps its links and their targets (${targets} targets)`)
+  // 1.0.3: the log says where a PDF export's time went (the owner's PC took ~65 s for 10,005 entries)
+  const logs = readdirSync(t.userData, { recursive: true }).filter((f) => String(f).endsWith('.log'))
+  const logText = logs.map((f) => readFileSync(join(t.userData, String(f)), 'utf8')).join('\n')
+  const timing = /PDF: window \(\d+\) \d+ ms, write HTML .* load and print \d+ ms, page-number sheet \d+ ms, join with page numbers \(\d+ pages, [\d.]+ MB PDF\) \d+ ms.* total \d+ ms/.exec(logText)?.[0]
+  check(Boolean(timing) && /Export pdf: built in \d+ ms/.test(logText), `the log times each PDF phase and the fast join was used (${timing ?? `no line in ${logs.length} log files`})`)
+
+  // 1.0.5 (the owner: long exports never freeze the window): a progress window with Cancel; Cancel writes no file.
+  // Printing is slowed down here (3 s per part) so the window can be seen and cancelled.
+  console.log('PDF: progress window and Cancel')
+  await t.app.evaluate(({ BrowserWindow }) => {
+    const probe = new BrowserWindow({ show: false })
+    const proto = Object.getPrototypeOf(probe.webContents)
+    probe.destroy()
+    const real = proto.printToPDF
+    proto.printToPDF = async function (...args) {
+      await new Promise((r) => setTimeout(r, 3000))
+      return real.apply(this, args)
+    }
+    globalThis.__restorePrint = () => (proto.printToPDF = real)
+  })
+  await more(win, 'Export…')
+  await exp.getByRole('radio', { name: /^PDF/ }).check()
+  const cancelled = join(out, 'cancelled.pdf')
+  await t.saveAs(cancelled)
+  await exp.getByRole('button', { name: 'Export…' }).click()
+  const progress = win.getByRole('dialog', { name: 'Exporting' })
+  await progress.waitFor({ timeout: 10_000 })
+  check(/Printing part \d+ of \d+/.test(await progress.textContent()), 'the progress window says which part is printing')
+  await t.shot('export-progress')
+  await progress.getByRole('button', { name: 'Cancel' }).click()
+  await progress.waitFor({ state: 'detached', timeout: 15_000 })
+  await t.app.evaluate(() => globalThis.__restorePrint())
+  check(!existsSync(cancelled), 'Cancel leaves no file')
+  if (await exp.count()) await exp.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await exp.waitFor({ state: 'detached' })
 
   console.log('Web page: one file with the items')
   await more(win, 'Export…')

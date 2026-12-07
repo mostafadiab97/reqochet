@@ -8,7 +8,7 @@ import { ItemEditor, type EditorTarget } from '../workspace/ItemEditor'
 import { FieldsDialog, useColumnPrefs } from '../workspace/FieldsPanel'
 import { TypesDialog } from '../workspace/TypesPanel'
 import { HistoryDialog } from '../workspace/HistoryDialog'
-import { ChangesSide, ChangesView } from '../workspace/ChangesView'
+import { ChangesView } from '../workspace/ChangesView'
 import { TraceabilityView } from '../workspace/TraceabilityView'
 import { GitBar } from '../workspace/GitPanels'
 import { MergeDialog } from '../workspace/MergeDialog'
@@ -29,6 +29,8 @@ import { workspaceHasKeyboard, focusUsesArrows } from '../lib/shortcuts'
 import { useChanges } from '../workspace/screen/useChanges'
 import { WORKING } from '../workspace/compareRange'
 import { useGit } from '../workspace/screen/useGit'
+import { KeptCopiesDialog } from '../workspace/KeptCopiesDialog'
+import type { KeptCopy } from '../../../shared/domain'
 import { Chevron, Icon } from '../components/icons'
 
 /**
@@ -116,7 +118,7 @@ export function WorkspaceScreen({
   const [showChanges, setShowChanges] = useState(false)
   // theme 1b: the Traceability view takes the table's place like Changes
   const [showTraceState, setShowTrace] = useState(false)
-  // Settings → Features can turn Traceability off (0.25): then its view and the gap counter go
+  // Settings → Environment → Features can turn Traceability off (0.25): then its view and the gap counter go
   const traceOn = useFeature('traceability')
   const showTrace = showTraceState && traceOn
   // the table came from Traceability → Show the gaps: offer the way back (0.20.0 test 3)
@@ -226,6 +228,22 @@ export function WorkspaceScreen({
   const [versionBusy, setVersionBusy] = useState(false)
   const [versionError, setVersionError] = useState<string | null>(null)
   const git = useGit({ dataVersion, dirty, afterChange })
+  // CR102-16 (1.0.3): copies kept after a save did not finish — looked for when the project opens and right after a
+  // failed save; the window shows them at once, the Problems list keeps them until they are handled
+  const [kept, setKept] = useState<KeptCopy[]>([])
+  const [showKept, setShowKept] = useState(false)
+  const lookForKept = useCallback((recent: boolean) => {
+    void window.reqochet.keptCopies(recent).then(
+      (found) => {
+        setKept(found)
+        if (found.length > 0) setShowKept(true)
+      },
+      () => undefined
+    )
+  }, [setKept, setShowKept])
+  useEffect(() => {
+    if (!info.version) lookForKept(false)
+  }, [info.root, info.version, lookForKept])
   useEffect(loadViews, [loadViews, dataVersion])
   const changes = useChanges(showChanges, dataVersion)
 
@@ -431,7 +449,7 @@ export function WorkspaceScreen({
   const onSaveReady = useCallback((save: (() => Promise<boolean>) | null) => {
     editorSave.current = save
   }, [])
-  const problems = problemsOf(info)
+  const problems = problemsOf(info, kept)
   // items that break a coverage rule, counted for the status bar and the Problems panel
   const rulesKey = JSON.stringify(schema.rules ?? [])
   const [gapTotal, setGapCount] = useState(0)
@@ -607,6 +625,8 @@ export function WorkspaceScreen({
             onDiscard={discard}
             onDiscardPaths={discardPaths}
             onOpenItem={select}
+            onCommitResult={git.onPanelResult}
+            onPush={push}
             onOpenImpact={(id) =>
               guarded(() => {
                 setShowChanges(false)
@@ -821,6 +841,7 @@ export function WorkspaceScreen({
               setShowTrace(true)
             }}
             onOpen={select}
+            onKeptCopies={() => setShowKept(true)}
             onFixed={() => void afterChange()}
             onClose={() => setShowProblems(false)}
             guard={guarded}
@@ -874,7 +895,6 @@ export function WorkspaceScreen({
         </footer>
       </section>
 
-      {showChanges && git.state?.available && changes.preset === 'uncommitted' && <ChangesSide git={git.state} blocked={git.blocked} onResult={git.onPanelResult} onPush={push} />}
 
       {target && (
         <div className={(showChanges && git.state?.available) || showTrace ? 'is-hidden' : 'workspace__side'}>
@@ -896,6 +916,8 @@ export function WorkspaceScreen({
             }}
             onMoved={() => setDataVersion((v) => v + 1)}
             onSaveReady={onSaveReady}
+            onSaveFailed={() => lookForKept(true)}
+            onKeptCopy={() => lookForKept(true)}
             reloadToken={dataVersion}
             onLinksChanged={() => void afterChange()}
             onNewChild={(type, parent) => void newItem(type, parent)}
@@ -1009,6 +1031,21 @@ export function WorkspaceScreen({
         />
       )}
 
+      {showKept && kept.length > 0 && (
+        <KeptCopiesDialog
+          copies={kept}
+          onChanged={(next, message) => {
+            if (next) onInfo(next)
+            setDataVersion((v) => v + 1)
+            if (message) git.say(message)
+            void window.reqochet.keptCopies(true).then((left) => {
+              setKept(left)
+              if (left.length === 0) setShowKept(false)
+            }, () => undefined)
+          }}
+          onClose={() => setShowKept(false)}
+        />
+      )}
       {historyOpen && (
         <HistoryDialog
           onClose={() => setHistoryOpen(false)}

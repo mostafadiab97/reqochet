@@ -8,5 +8,7 @@ export { cellText, readXlsx, updateXlsx, writeXlsx, type CellEdit, type SheetDat
 export { guessHeaderRow, guessMapping, outlineOf, planImport, type ExistingItems, type ImportPlan, type ImportPlanInput, type PlannedItem } from './importPlan'
 export { markdownToXhtml, readReqif, REQIF_COLUMNS, writeReqif, type ReqifItem } from './reqif'
 export { itemsToCsv, itemsToMarkdown, itemsToSheet, itemsToTable, type ExportColumn, type ExportItem } from './items'
-export { itemsToDocx, itemsToHtml, fillPart, type DocumentData, type TraceRow } from './document'
+export { itemsToDocx, itemsToHtml, itemsToPrintParts, fillPart, PRINT_PART_ITEMS, type DocumentData, type TraceRow } from './document'
 export { compareToCsv, compareToMarkdown, compareToSheet } from './compare'
+export { loadZipWithin, ZipTooLargeError } from './zipLimit'
+export { inThisThread, runFormatJob, type FormatJob, type FormatResult, type FormatRunner } from './formatJob'

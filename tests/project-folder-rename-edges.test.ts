@@ -97,6 +97,7 @@ describe('project folder — "Update this project"', () => {
     await writeFile(schemaFile, `${await readFile(schemaFile, 'utf8')}\n# my uncommitted note\n`)
     const ws = await workspace()
     await ws.open(root)
+    await ws.setHookChoice(root, 'run') // 1.0.5: hooks run only after "Run them"
     const r = await ws.renameProjectFolder()
     // builder (0.16): the rename is refused until the edit is committed or discarded, so the commit can hold only the
     // rename; the edit stays where it was for review
@@ -143,6 +144,7 @@ describe('project folder — "Update this project"', () => {
     await chmod(hook, 0o755)
     const ws = await workspace()
     await ws.open(root)
+    await ws.setHookChoice(root, 'run') // 1.0.5: hooks run only after "Run them"
     const r = await ws.renameProjectFolder()
     expect(r.ok).toBe(false) // refused: fine, it must say so …
     const onDisk = await readdir(join(root, 'requirements'))

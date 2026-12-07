@@ -3,12 +3,13 @@ import { lstat, readdir, readFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { T } from '../../shared/text'
 import type { ExportFormat, ExportItemsRequest } from '../../shared/api'
-import { compareToCsv, compareToMarkdown, compareToSheet, itemsToCsv, itemsToDocx, itemsToHtml, itemsToMarkdown, itemsToSheet, writeReqif, writeXlsx, type DocumentData, type ExportColumn, type ExportItem, type TraceRow } from '../import-export'
+import { compareToCsv, compareToMarkdown, compareToSheet, inThisThread, type DocumentData, type ExportColumn, type ExportItem, type FormatRunner, type TraceRow } from '../import-export'
 import { queryAll, withRequired, type WorkspaceContext } from './context'
 import { readChecked, type createCompare } from './compare'
 import { depthOf, type StructureOps } from './structure'
 
 export function createExportOps(ctx: WorkspaceContext, structure: StructureOps, compare: ReturnType<typeof createCompare>) {
+  const formats = (): FormatRunner => ctx.formats ?? inThisThread
   type Session = ReturnType<WorkspaceContext['need']>
   /** What a Word / PDF / HTML document needs besides the items: name, commit, baseline, author, links, revisions. */
   const documentData = async (s: Session, rows: ExportItem[], columns: string[], request: ExportItemsRequest): Promise<DocumentData> => {
@@ -54,7 +55,7 @@ export function createExportOps(ctx: WorkspaceContext, structure: StructureOps, 
   }
 
   return {
-    async exportItems(request: ExportItemsRequest): Promise<{ content: string | Uint8Array; count: number }> {
+    async exportItems(request: ExportItemsRequest): Promise<{ content: string | Uint8Array | string[]; count: number }> {
       const s = ctx.need()
       const numbers = ctx.numbers(s)
       let rows: ExportItem[]
@@ -87,9 +88,14 @@ export function createExportOps(ctx: WorkspaceContext, structure: StructureOps, 
       const title = `${basename(s.repo.root.split('\u0000')[0] ?? s.repo.root)} — requirements`
       if (request.format === 'docx' || request.format === 'html' || request.format === 'pdf') {
         const data = await documentData(s, rows, columns, request)
-        if (request.format === 'docx') return { content: await itemsToDocx(data, await readTemplate(s, request.template)), count: rows.length }
-        // PDF: the main process prints this HTML (print layout: no search box, no menu)
-        return { content: itemsToHtml(data, request.format === 'pdf'), count: rows.length }
+        // 1.0.5: the heavy part runs where ctx.formats says (a worker thread in the app: the window never freezes)
+        if (request.format === 'docx') {
+          const template = await readTemplate(s, request.template)
+          return { content: await formats().run({ kind: 'docx', data, ...(template ? { template } : {}) }), count: rows.length }
+        }
+        // PDF: the main process prints these HTML parts and joins them (print layout: no search box; 1.0.3: in parts)
+        if (request.format === 'pdf') return { content: await formats().run({ kind: 'printParts', data }), count: rows.length }
+        return { content: await formats().run({ kind: 'html', data }), count: rows.length }
       }
       if (request.format === 'reqif') {
         // objects that came from ReqIF keep their identifier, so the other tool recognises them
@@ -118,15 +124,17 @@ export function createExportOps(ctx: WorkspaceContext, structure: StructureOps, 
           )
         }
         const items = rows.map((r) => ({ item: r.item, depth: r.depth, ...(sourceIds.has(r.item.id) ? { sourceId: sourceIds.get(r.item.id) as string } : {}) }))
-        return { content: writeReqif(s.repo.schema, items, title), count: rows.length }
+        return { content: await formats().run({ kind: 'reqif', schema: s.repo.schema, items, title }), count: rows.length }
       }
-      const content =
+      const schema = s.repo.schema
+      const content = await formats().run(
         request.format === 'markdown'
-          ? itemsToMarkdown(s.repo.schema, rows, columns, title)
+          ? { kind: 'markdown', schema, rows, columns, title }
           : request.format === 'xlsx'
-            ? await writeXlsx([itemsToSheet(s.repo.schema, rows, columns)])
-            : itemsToCsv(s.repo.schema, rows, columns)
-      return { content, count: rows.length }
+            ? { kind: 'xlsxItems', schema, rows, columns }
+            : { kind: 'csv', schema, rows, columns }
+      )
+      return { content: content as string | Uint8Array, count: rows.length }
     },
 
     /** The Word templates of the project (requirements/.reqochet/templates/*.docx), names without ".docx". */
@@ -143,7 +151,7 @@ export function createExportOps(ctx: WorkspaceContext, structure: StructureOps, 
     async exportCompare(from: string, to: string, format: ExportFormat): Promise<{ content: string | Uint8Array; count: number }> {
       const s = ctx.need()
       const r = await compare.compare(s, from, to)
-      const content = format === 'markdown' ? compareToMarkdown(s.repo.schema, r) : format === 'xlsx' ? await writeXlsx([compareToSheet(s.repo.schema, r)]) : compareToCsv(s.repo.schema, r)
+      const content = format === 'markdown' ? compareToMarkdown(s.repo.schema, r) : format === 'xlsx' ? ((await formats().run({ kind: 'xlsxSheets', sheets: [compareToSheet(s.repo.schema, r)] })) as Uint8Array) : compareToCsv(s.repo.schema, r)
       return { content, count: r.entries.length }
     }
   }

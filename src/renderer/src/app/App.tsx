@@ -1,3 +1,6 @@
+import { HooksGateHost } from '../components/HooksGateHost'
+import { ExportProgressWindow } from '../components/ExportProgressWindow'
+import { ProblemBanner } from '../components/ProblemBanner'
 import { BrandFace, BrandLoading, BrandName } from '../components/Brand'
 import { useActivity, useWindowActive } from '../lib/activity'
 import { QUICK_START_PAGE, SHORTCUTS_PAGE } from '../../../shared/guide'
@@ -177,6 +180,9 @@ export function App() {
         </div>
       </header>
       <UpdateBanner status={update} />
+      <ProblemBanner />
+      <ExportProgressWindow />
+      <HooksGateHost />
 
       <main className="main">
         {/* The workspace stays mounted while settings are shown, so unsaved edits are not lost. */}

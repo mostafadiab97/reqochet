@@ -14,9 +14,9 @@
 // Nothing touches the working folder until that last step, and Git refuses it if it would overwrite
 // uncommitted changes — so a pull either completes or leaves everything as it was (NFR-05).
 import type { BranchInfo, GitResult, GitState, ItemChange, MergeAnswers, MergePart, MergePlan, MergeQuestion } from '../../shared/api'
-import type { Item } from '../../shared/domain'
+import { documentOfPath, type Item } from '../../shared/domain'
 import { T } from '../../shared/text'
-import { GitError, parseOverwrittenFiles, type GitAdapter } from '../git-adapter'
+import { GitError, parseOverwrittenFiles, type GitAdapter, type NameStatus } from '../git-adapter'
 import { generateId, mergeItems, parseItemFile, renameReferences, serializeItem, validateItem } from '../items'
 import { readFile } from 'node:fs/promises'
 import { removeFile, writeFileAtomic } from '../safe-files'
@@ -251,6 +251,13 @@ export function createMerging(deps: MergingDeps) {
           files.push(...extra.files)
           repaired = extra.message
         }
+        // W20-51: a file both sides moved to different places is kept where the pull put it
+        const moved = await keepTheirMoves(s, p, a)
+        if (moved.files.length > 0) {
+          const replaced = new Set(moved.files.map((f) => f.path))
+          files.splice(0, files.length, ...files.filter((f) => !replaced.has(f.path)), ...moved.files)
+          repaired += moved.message
+        }
         const commit = await git.commitTree(root, a.tree, files, [p.head, p.theirs], T.merge.mergeMessage(p.source, st.branch ?? 'HEAD'))
         if (p.uncommitted) {
           const r = await bringIn(s, commit)
@@ -268,6 +275,54 @@ export function createMerging(deps: MergingDeps) {
     const combined = a.kind === 'merge' ? a.entries.filter((e) => e.kind === 'combined').length : 0
     log.info(`Pulled ${p.source}${p.uncommitted ? ' (as uncommitted changes)' : ''}: ${a.kind === 'merge' ? a.incoming : 0} item(s), ${combined} combined, ${decided} decided`)
     return done(s, (p.uncommitted ? T.merge.broughtIn(p.source, a.incoming, combined, decided) : T.merge.pulled(a.incoming, combined, decided)) + repaired)
+  }
+
+  /**
+   * 1.0.5 (T-3, W20-51): both sides moved the same item files to different documents (both PCs renamed one document
+   * differently) — Git keeps both copies, so each item would be there twice. The pulled side's place wins (it may be
+   * shared already); the copy this side moved is dropped. Changes this side made on the way are merged into the kept
+   * place; when they clash with the pulled ones, both copies stay, so nothing typed is lost.
+   */
+  async function keepTheirMoves(s: GitSession, p: MergePlan, a: Extract<Analysis, { kind: 'merge' }>): Promise<{ files: Resolved[]; message: string }> {
+    if (!a.base) return { files: [], message: '' }
+    const root = s.repo.root
+    const base = reqPath(s.repo)
+    // every file moved on a side, by where it came from (the item files and a document's other files alike)
+    const movedFrom = (changes: NameStatus[]): Map<string, string> => new Map(changes.flatMap((c) => (c.status === 'R' && c.from ? [[c.from, c.path] as const] : [])))
+    const mine = movedFrom(await git.diffNameStatus(root, a.base, p.head, base))
+    if (mine.size === 0) return { files: [], message: '' }
+    const theirs = movedFrom(await git.diffNameStatus(root, a.base, p.theirs, base))
+    const out: Resolved[] = []
+    const docs = new Set<string>()
+    const schema = s.repo.schema
+    const fieldIds = new Set(schema.fields.map((f) => f.id))
+    let items = 0
+    for (const [from, minePath] of mine) {
+      const theirPath = theirs.get(from)
+      if (!theirPath || theirPath === minePath) continue
+      if (ID_FROM_PATH.test(theirPath)) {
+        // changes made on the way are merged into the kept place (field by field, as at any pull); when they clash or
+        // cannot be read, both copies stay, so nothing typed is lost (CR105-01, NFR-05)
+        const [baseText, myText, theirText] = await Promise.all([git.show(root, a.base, from), git.show(root, p.head, minePath), git.show(root, p.theirs, theirPath)])
+        if (myText === null) continue
+        if (myText !== baseText && myText !== theirText) {
+          if (theirText === baseText) out.push({ path: theirPath, content: myText })
+          else {
+            const [b, m, t] = [baseText, myText, theirText].map((x) => (x === null ? null : parseItemFile(x, fieldIds)))
+            if (!b?.ok || !m?.ok || !t?.ok) continue
+            const r = mergeItems(b.item, m.item, t.item, schema)
+            if (r.conflicts.length > 0 || !r.item) continue
+            out.push({ path: theirPath, content: serializeItem(r.item, schema) })
+          }
+        }
+        items++
+      }
+      out.push({ path: minePath, content: null })
+      docs.add(documentOfPath(theirPath.slice(base === '.' ? 0 : base.length + 1)))
+    }
+    if (out.length === 0) return { files: [], message: '' }
+    log.info(`Pull: ${items} item(s) moved on both sides to different documents; kept the pulled place (${[...docs].join(', ')})`)
+    return { files: out, message: ` ${T.merge.keptTheirMove([...docs].join(', '))}` }
   }
 
   /**

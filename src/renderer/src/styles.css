@@ -1744,6 +1744,15 @@ code {
   max-width: 100%;
 }
 
+/* 1.0.3 (the owner, 3 Dec 2026): the commit box above the list of changes — no side panel, the comparison gets the
+   full width; one summary line with the Commit button beside it, details only when asked for */
+.changes__commit-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--rm-space-xs) var(--rm-space-md);
+}
+
 .compare__custom {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2819,7 +2828,7 @@ code {
   color: var(--rm-color-primary-text);
 }
 
-/* 0.14.0: Settings → Features list and Report a problem */
+/* 0.14.0: Settings → Environment → Features list and Report a problem */
 .features {
   list-style: none;
   margin: 0;
@@ -3965,11 +3974,27 @@ div.cell-contents {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(220px, 30%) 1fr;
-  gap: var(--rm-space-md);
+  /* 1.0.4: the list's width is dragged (remembered); the line between list and changes is the handle */
+  grid-template-columns: var(--rm-changes-list-width, minmax(220px, 30%)) auto minmax(0, 1fr);
+  gap: var(--rm-space-sm);
+}
+/* the list hidden (the button at the start of the bar): the changes take the whole width */
+.compare__body--no-list {
+  grid-template-columns: minmax(0, 1fr);
+}
+.changes-view__splitter {
+  /* UI-2 (UI/UX review 1.0.4): a wider grip with a faint line at rest, so it shows it can be dragged */
+  inline-size: calc(var(--rm-space-sm) + var(--rm-shape-border-width));
+  cursor: col-resize;
+  background: linear-gradient(to right, transparent calc(50% - var(--rm-shape-border-width) / 2), var(--rm-color-border) 0, var(--rm-color-border) calc(50% + var(--rm-shape-border-width) / 2), transparent 0);
+}
+.changes-view__splitter:hover,
+.changes-view__splitter:focus-visible {
+  background: var(--rm-color-focus);
 }
 .compare__files {
-  border-inline-end: var(--rm-shape-border-width) solid var(--rm-color-border);
+  /* the line between list and changes is the splitter's (1.0.4) */
+  border-inline-end: 0;
 }
 .compare__file {
   font: inherit;
@@ -5427,4 +5452,126 @@ select:not([multiple]) {
 }
 .writing__hints p {
   margin: var(--rm-space-xs) 0 0;
+}
+
+/* CR102-16 (1.0.3): copies kept after a save did not finish — one bordered row per copy */
+.kept {
+  align-self: stretch;
+  inline-size: 100%;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--rm-space-sm);
+}
+
+.kept__row {
+  border: var(--rm-shape-border-width) solid var(--rm-color-border);
+  border-radius: var(--rm-shape-radius-medium);
+  padding: var(--rm-space-sm) var(--rm-space-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--rm-space-xs);
+}
+
+.kept__what {
+  margin: 0;
+  font-weight: var(--rm-font-weight-strong);
+}
+
+.kept__row .muted,
+.kept__ask p {
+  margin: 0;
+}
+
+/* 1.0.4 (the owner): the Changes view — one bar on top, the commit panel beside it like the "new item" panel */
+.changes-view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.changes-view > .compare {
+  min-inline-size: 0;
+}
+.changes-view__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--rm-space-sm);
+}
+.changes-view__bar .compare__chips {
+  display: inline-flex;
+}
+.commit-panel__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rm-space-md);
+}
+.changes__commit-note {
+  margin: 0;
+}
+.changes__commit-meta {
+  margin: 0;
+}
+.changes-view__end {
+  display: flex;
+  align-items: center;
+  gap: var(--rm-space-sm);
+  margin-inline-start: auto;
+}
+.results__row--baseline th,
+.results__row--baseline td {
+  color: var(--rm-color-text-muted);
+  font-style: italic;
+}
+
+/* 1.0.5: problems no screen showed in place (never silent) */
+.problem-banner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rm-space-xs);
+  padding: var(--rm-space-xs) var(--rm-space-md);
+}
+.problem-banner__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--rm-space-sm);
+  margin: 0;
+}
+/* 1.0.5: the export progress window, above the Export dialog that started it */
+.modal--top {
+  z-index: 30;
+}
+.export-progress__bar {
+  inline-size: 100%;
+  accent-color: var(--rm-color-primary);
+}
+
+/* 1.0.5: a project's scripts (Git hooks) on the home screen — icon and word, never colour alone */
+.scripts-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--rm-space-xs);
+  padding: var(--rm-space-xs) var(--rm-space-sm);
+  border: var(--rm-shape-border-width) solid var(--rm-color-border);
+  border-radius: var(--rm-shape-radius-medium);
+  background: var(--rm-color-surface);
+  color: var(--rm-color-text);
+  font: inherit;
+  font-size: var(--rm-font-size-small);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.scripts-badge--on {
+  border-color: var(--rm-color-success);
+  background: var(--rm-color-success-bg);
+}
+.scripts-badge--off {
+  color: var(--rm-color-text-muted);
+}
+.scripts-badge--ask {
+  border-color: var(--rm-color-warning);
+  background: var(--rm-color-warning-bg);
 }

@@ -1,3 +1,4 @@
+import { withHooksAnswer } from '../lib/hooksGate'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { GitResult, GitState, ItemChange } from '../../../shared/api'
@@ -286,27 +287,35 @@ export function GitBar(props: {
 }
 
 /**
- * Commit tools of the Changes view's side panel (uncommitted changes): the commit message and Commit, the name /
+ * Commit tools at the top of the Changes view (uncommitted changes; 1.0.3: no side panel any more): the commit message and Commit, the name /
  * e-mail form when Git does not know the user yet, and Undo last commit while it is not pushed.
  * The changed items themselves are listed in the middle area (ChangesView).
  */
-export function CommitTools(props: { state: GitState; blockedReason: string | null; onResult: (r: GitResult) => void; /** "Commit and push" (UX-18): push the way the Git bar does. */ onPush?: () => void }) {
+export function CommitTools(props: { state: GitState; blockedReason: string | null; onResult: (r: GitResult) => void; /** "Commit and push" (UX-18): push the way the Git bar does. */ onPush?: () => void; /** A short note on the same line as the author (1.0.3: what gets committed). */ note?: string }) {
   const { state, blockedReason } = props
-  const [message, setMessage] = useState('')
+  // 1.0.3 (the owner, 3 Dec 2026): a one-line summary beside the Commit button, details only when wanted — the commit
+  // message is "summary", a blank line, then the details (Git's usual form)
+  const [summary, setSummary] = useState('')
+  const [details, setDetails] = useState('')
+  const message = details.trim() ? `${summary.trim()}\n\n${details.trim()}` : summary.trim()
+  const setMessage = (m: string): void => {
+    setSummary(m)
+    setDetails('')
+  }
   const [busy, setBusy] = useState(false)
   const [confirm, setConfirm] = useState<string | null>(null)
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [changingIdentity, setChangingIdentity] = useState(false)
-  const [menu, setMenu] = useState(false)
   const needsIdentity = !state.identity.name || !state.identity.email || changingIdentity
 
   const run = async (op: () => Promise<GitResult>, after?: (r: GitResult) => void): Promise<void> => {
     setBusy(true)
     setError(null)
     try {
-      const r = await op()
+      // 1.0.5 (X-3): a project with Git hooks nobody decided on asks first, then commits
+      const r = await withHooksAnswer(op)
       props.onResult(r)
       if (!r.ok) setError(r.message)
       after?.(r)
@@ -321,7 +330,7 @@ export function CommitTools(props: { state: GitState; blockedReason: string | nu
 
   return (
     <div className="commit-tools">
-      {state.changes.length === 0 && <p className="muted">{T.changesPanel.none}</p>}
+      {/* "No uncommitted changes" is said once, by the Changes view around this box (the 1.0.3 test build found it twice) */}
         {needsIdentity ? (
           <form
             className="changes__identity"
@@ -352,28 +361,38 @@ export function CommitTools(props: { state: GitState; blockedReason: string | nu
           </form>
         ) : (
           state.changes.length > 0 && (
+            // 1.0.4 (the owner): the commit panel, like the "new item" panel — summary, optional details, author, the
+            // note, then the buttons (the commit message is "summary", a blank line, then the details: Git's usual form)
             <form
               className="changes__commit"
               onSubmit={(e) => {
                 e.preventDefault()
                 void run(() => window.reqochet.commit(message), (r) => r.ok && setMessage(''))
               }}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') setMenu(false)
-              }}
             >
               <label className="field">
                 <span className="field__label">{T.changesPanel.message}</span>
+                <input className="input" value={summary} placeholder={T.changesPanel.summaryPlaceholder} onChange={(e) => setSummary(e.target.value)} />
+              </label>
+              <label className="field">
+                <span className="field__label">{T.changesPanel.details}</span>
                 <textarea
                   className="input textarea"
-                  rows={3}
-                  value={message}
-                  placeholder={T.changesPanel.messagePlaceholder}
-                  onChange={(e) => setMessage(e.target.value)}
+                  rows={5}
+                  value={details}
+                  placeholder={T.changesPanel.detailsPlaceholder}
+                  onChange={(e) => setDetails(e.target.value)}
+                  // CH-5: Ctrl+Enter commits from the details box too (Enter in the summary already does)
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                      e.preventDefault()
+                      e.currentTarget.form?.requestSubmit()
+                    }
+                  }}
                 />
               </label>
-              {/* the name only (the address in the tooltip), and a way to change it right here */}
-              <p className="muted-inline">
+              {/* who commits (the address in the tooltip), and a way to change it right here */}
+              <p className="changes__commit-meta muted-inline">
                 <span title={state.identity.email ?? undefined}>{T.changesPanel.author(state.identity.name ?? '')}</span>{' '}
                 <button
                   type="button"
@@ -387,45 +406,37 @@ export function CommitTools(props: { state: GitState; blockedReason: string | nu
                   {T.changesPanel.changeIdentity}
                 </button>
               </p>
-              <span className="split">
-                <button type="submit" className="btn btn--primary split__main" disabled={locked || !message.trim()} title={blockedReason ?? (message.trim() ? undefined : T.changesPanel.messageFirst)}>
+              {props.note && <p className="muted-inline changes__commit-note">{props.note}</p>}
+              <span className="actions">
+                <button type="submit" className="btn btn--primary" disabled={locked || !summary.trim()} aria-describedby={summary.trim() ? undefined : 'commit-why'} title={blockedReason ?? (summary.trim() ? undefined : T.changesPanel.messageFirst)}>
                   {busy ? T.changesPanel.committing : T.changesPanel.commit(state.changes.length)}
                 </button>
                 {props.onPush && state.hasRemote && (
                   <button
                     type="button"
-                    className="btn btn--primary split__toggle"
-                    aria-haspopup="menu"
-                    aria-expanded={menu}
-                    aria-label={T.changesPanel.moreCommit}
-                    title={T.changesPanel.moreCommit}
-                    disabled={locked || !message.trim()}
-                    onClick={() => setMenu((m) => !m)}
+                    className="btn"
+                    disabled={locked || !summary.trim()}
+                    aria-describedby={summary.trim() ? undefined : 'commit-why'}
+                    title={blockedReason ?? (summary.trim() ? undefined : T.changesPanel.messageFirst)}
+                    onClick={() => {
+                      const push = props.onPush
+                      void run(() => window.reqochet.commit(message), (r) => {
+                        if (!r.ok) return
+                        setMessage('')
+                        push?.()
+                      })
+                    }}
                   >
-                    <Icon name="chevronDown" size={14} />
+                    {T.changesPanel.commitAndPush(state.changes.length)}
                   </button>
                 )}
-                {menu && props.onPush && message.trim() !== '' && !locked && (
-                  <span className="split__menu" role="menu">
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="split__item"
-                      onClick={() => {
-                        setMenu(false)
-                        const push = props.onPush
-                        void run(() => window.reqochet.commit(message), (r) => {
-                          if (!r.ok) return
-                          setMessage('')
-                          push?.()
-                        })
-                      }}
-                    >
-                      {T.changesPanel.commitAndPush(state.changes.length)}
-                    </button>
-                  </span>
-                )}
               </span>
+              {/* UI-6 (UI/UX review 1.0.4): why the buttons are off, in words */}
+              {!summary.trim() && (
+                <p id="commit-why" className="muted-inline changes__commit-note">
+                  {T.changesPanel.messageFirst}
+                </p>
+              )}
               {blockedReason && <p className="muted-inline">{blockedReason}</p>}
             </form>
           )

@@ -5,8 +5,7 @@ import { constants as fsConstants } from 'node:fs'
 import { copyFile, readFile, stat } from 'node:fs/promises'
 import { basename, extname } from 'node:path'
 import type { ImportFile } from '../shared/api'
-import JSZip from 'jszip'
-import { detectSeparator, parseCsv, readReqif, readXlsx, toCsv, updateXlsx, type CellEdit } from '../modules/import-export'
+import { detectSeparator, loadZipWithin, parseCsv, readReqif, readXlsx, toCsv, updateXlsx, ZipTooLargeError, type CellEdit } from '../modules/import-export'
 import { writeFileAtomic } from '../modules/safe-files'
 import { T } from '../shared/text'
 
@@ -38,8 +37,12 @@ export async function loadImportFile(path: string): Promise<LoadedFile> {
     // .reqifz = a zip with the .reqif file (and its attachments)
     let xml: string
     if (ext === '.reqifz') {
-      const zip = await JSZip.loadAsync(data)
-      const entry = Object.values(zip.files).find((f) => !f.dir && f.name.toLowerCase().endsWith('.reqif'))
+      // SEC-WP4-01 (1.0.5): the .reqif entry is unpacked with a counter first — a zip bomb stops at the limit
+      const isReqif = (name: string): boolean => name.toLowerCase().endsWith('.reqif')
+      const zip = await loadZipWithin(data, MAX_IMPORT_MB * 1_000_000, isReqif).catch((e: unknown) => {
+        throw e instanceof ZipTooLargeError ? new Error(T.importMsg.fileTooBig(MAX_IMPORT_MB)) : e
+      })
+      const entry = Object.values(zip.files).find((f) => !f.dir && isReqif(f.name))
       if (!entry) throw new Error(T.importMsg.reqifzEmpty)
       const bytes = await entry.async('uint8array')
       if (bytes.length > MAX_IMPORT_MB * 1_000_000) throw new Error(T.importMsg.fileTooBig(MAX_IMPORT_MB))

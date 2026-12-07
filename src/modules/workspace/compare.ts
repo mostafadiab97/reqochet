@@ -124,10 +124,10 @@ export function createCompare(git: GitAdapter) {
       const root = s.repo.root
       const base = reqPath(s.repo)
       const from = fromRef === EMPTY ? EMPTY_TREE : await git.resolve(root, fromRef)
-      if (!from) throw new Error(`"${fromRef}" is not a commit, branch or tag of this repository.`)
+      if (!from) throw new Error(T.coreMsg.notARef(fromRef))
       const toWorking = toRef === WORKING
       const to = toWorking ? null : await git.resolve(root, toRef)
-      if (!toWorking && !to) throw new Error(`"${toRef}" is not a commit, branch or tag of this repository.`)
+      if (!toWorking && !to) throw new Error(T.coreMsg.notARef(toRef))
 
       const changes: NameStatus[] = from === to ? [] : await git.diffNameStatus(root, from, to, base)
       // the schema under its new folder name or ReqMan's (a commit that renamed the folder shows as a schema change)
