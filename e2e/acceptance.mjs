@@ -216,6 +216,25 @@ async function step3Sandbox() {
   }
 }
 
+// 1.0.6 (the staging list): the same steps as openCommitWindow / pushNow in e2e/harness.mjs, kept here so the acceptance
+// run needs nothing from the e2e harness
+async function openCommitWindow(win) {
+  const view = win.getByRole('region', { name: 'Changes', exact: true })
+  const panel = win.getByRole('dialog', { name: 'Commit', exact: true })
+  if (!(await view.isVisible())) await win.getByRole('region', { name: 'Git' }).getByRole('button', { name: /^Changes/ }).click()
+  await view.locator('.staging__commit').click()
+  const ask = win.getByRole('alertdialog', { name: 'Commit all changes?' })
+  await panel.or(ask).first().waitFor()
+  if (await ask.isVisible()) await ask.getByRole('button', { name: /^Commit (all|it)/ }).click()
+  await panel.getByLabel('Commit message').waitFor()
+  return panel
+}
+async function pushNow(win) {
+  const view = win.getByRole('region', { name: 'Changes', exact: true })
+  if (!(await view.isVisible())) await win.getByRole('region', { name: 'Git' }).getByRole('button', { name: /^Changes/ }).click()
+  await view.getByRole('button', { name: /^Push/ }).click()
+}
+
 async function step4Push() {
   if (!pushUrl || !branch) return did('Skipped the real push (no --push-url / --branch given).')
   const repo = mkdtempSync(join(tmpdir(), 'reqman-accept-push-'))
@@ -238,14 +257,14 @@ async function step4Push() {
     await win.getByRole('button', { name: 'Saved ✓' }).waitFor()
     const gitbar = win.getByRole('region', { name: 'Git' })
     await gitbar.getByRole('button', { name: /^Changes/ }).click()
-    // 1.0.4: Commit… in the Changes bar opens the commit panel
-    await win.getByRole('region', { name: 'Changes', exact: true }).getByRole('button', { name: 'Commit…' }).click()
-    const commit = win.getByRole('dialog', { name: 'Commit', exact: true })
+    // 1.0.6: the Commit button at the top of the Changes view's list (nothing staged: "Commit all changes?" → Commit all)
+    const commit = await openCommitWindow(win)
     await commit.getByLabel('Commit message').fill(`Acceptance run ${version}`)
     await commit.getByRole('button', { name: /^Commit \d+ files?$/ }).click()
     await gitbar.locator('.gitbar__notice', { hasText: 'Committed' }).waitFor()
     did('In the installed app: created the requirements folder and one requirement, committed them.')
-    await gitbar.getByRole('button', { name: /^Push/ }).click()
+    // 1.0.6: Push sits at the top of the Changes view's list
+    await pushNow(win)
     const pushed = gitbar.locator('.gitbar__notice', { hasText: 'Pushed' })
     const outage = gitbar.locator('.gitbar__notice', { hasText: 'GitHub had a problem' })
     await pushed.or(outage).waitFor({ timeout: 120_000 })
@@ -253,7 +272,7 @@ async function step4Push() {
       // GitHub itself failed (server error): the app says so; try once more after a short wait, as a user would
       did('GitHub answered the push with a server error; the app said so. Waited 30 s and pushed again.')
       await win.waitForTimeout(30_000)
-      await gitbar.getByRole('button', { name: /^Push/ }).click()
+      await pushNow(win)
       await pushed.waitFor({ timeout: 120_000 })
     }
     const remote = execFileSync('git', ['ls-remote', pushUrl, `refs/heads/${branch}`], { encoding: 'utf8' }).trim()
