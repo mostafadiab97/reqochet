@@ -130,7 +130,9 @@ export interface WorkspaceService {
   mergeDocument(from: string, into: string): Promise<{ ok: true; info: RepoInfo; differing: string[] } | { ok: false; message: string }>
   // Git (M4) — see gitOps.ts for the rules
   gitState(): Promise<GitState>
-  commit(message: string): Promise<GitResult>
+  commit(message: string, staged?: boolean): Promise<GitResult>
+  stageChanges(paths: string[]): Promise<GitResult>
+  unstageChanges(paths: string[]): Promise<GitResult>
   pull(): Promise<GitResult>
   // Pull from a branch, decisions per requirement, branches (M8) — see merging.ts for the rules
   pullFrom(source: string): Promise<GitResult>
@@ -155,7 +157,7 @@ export interface WorkspaceService {
   branchRange(name: string): Promise<{ from: string; to: string } | null>
   deleteBranch(name: string, force: boolean): Promise<GitResult>
   push(): Promise<GitResult>
-  discardChanges(paths: string[]): Promise<GitResult>
+  discardChanges(paths: string[], keepStaged?: boolean): Promise<GitResult>
   setGitIdentity(name: string, email: string): Promise<GitResult>
   undoLastCommit(): Promise<GitResult>
   itemHistory(id: string): Promise<HistoryEntry[]>

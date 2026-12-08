@@ -29,7 +29,7 @@ export const DEFAULT_THEME: ThemeConfig = {
     radiusLarge: '10px',
     buttonRadius: '6px',
     borderWidth: '1px',
-    controlHeight: '32px',
+    controlHeight: '28px',
     controlHeightSmall: '24px',
     shadowPopover: '0 6px 24px',
     shadowDialog: '0 16px 48px'

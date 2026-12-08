@@ -2,7 +2,7 @@
 // 0.17.2: a file copied into another document appears and gets a new ID; incomplete items are marked in the table.
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { gitIn, gitRepo, launch, root, scenario, waitPickDocument } from '../harness.mjs'
+import { gitIn, gitRepo, launch, root, scenario, waitPickDocument, pushNow, closeChangesView } from '../harness.mjs'
 
 const item = (id, title, order) => `---\nid: ${id}\ntype: system-requirement\ntitle: ${title}\norder: ${order}\n---\ntext\n`
 
@@ -74,14 +74,14 @@ await scenario('E2E history-0.18', async (ctx) => {
   check((await win.getByText('Heat the room fast').count()) > 0, 'Compare with now lists the changed requirement')
 
   console.log('Push sends the baseline')
-  await win.getByRole('button', { name: /^Push/ }).click()
+  await pushNow(win)
   const offer = win.getByRole('button', { name: 'Push without pulling' })
   if (await offer.waitFor({ timeout: 5000 }).then(() => true, () => false)) await offer.click()
   await win.locator('.gitbar__notice', { hasText: 'sent too' }).waitFor({ timeout: 60_000 })
+  await closeChangesView(win)
   check(gitIn(remote, 'tag', '-l').includes('baseline/SRS-1.0'), 'the baseline is on the remote')
 
   console.log('owner on 0.17.2 — a file copied into another document')
-  await win.getByRole('button', { name: /^Changes/ }).click() // back to the table
   mkdirSync(join(req, 'Software'), { recursive: true })
   writeFileSync(join(req, 'Software', '.gitkeep'), '')
   writeFileSync(join(req, 'Software', 'REQ-AAAAAAA.md'), readFileSync(join(req, 'System', 'REQ-AAAAAAA.md'), 'utf8'))

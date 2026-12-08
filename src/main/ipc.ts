@@ -370,7 +370,9 @@ export function registerIpc(services: Services, paths: Paths): void {
 
     // ---------- Git, Compare
     getGitState: () => ws.gitState(),
-    commit: (_e, message) => ws.commit(v.text(message, 'commit message', 100_000)),
+    commit: (_e, message, staged) => ws.commit(v.text(message, 'commit message', 100_000), staged === true),
+    stageChanges: (_e, paths) => ws.stageChanges(v.strings(paths, 'files')),
+    unstageChanges: (_e, paths) => ws.unstageChanges(v.strings(paths, 'files')),
     pull: () => ws.pull(),
     pullFrom: (_e, source) => ws.pullFrom(v.str(source, 'branch', 300)),
     finishPull: (_e, plan, answers) => ws.finishPull(v.mergePlan(plan), v.mergeAnswers(answers)),
@@ -387,7 +389,7 @@ export function registerIpc(services: Services, paths: Paths): void {
     setLanguage: async (_e, lang) => setLanguage(v.oneOf(lang, ['en', 'de', 'fr', 'es', 'ar'] as const, 'language')),
     deleteBranch: (_e, name, force) => ws.deleteBranch(v.str(name, 'branch', 300), force === true),
     push: () => ws.push(),
-    discardChanges: (_e, paths) => ws.discardChanges(v.strings(paths, 'files')),
+    discardChanges: (_e, paths, keepStaged) => ws.discardChanges(v.strings(paths, 'files'), keepStaged === true),
     setGitIdentity: (_e, name, email) => ws.setGitIdentity(v.text(name, 'name', 200), v.text(email, 'e-mail', 200)),
     undoLastCommit: () => ws.undoLastCommit(),
     getItemHistory: (_e, id) => ws.itemHistory(v.id(id)),

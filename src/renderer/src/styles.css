@@ -318,7 +318,8 @@ code {
   font: inherit;
   border-radius: var(--rm-shape-button-radius);
   border: var(--rm-shape-border-width) solid var(--rm-color-border);
-  padding: var(--rm-space-xs) var(--rm-space-md);
+  /* 1.0.6 (the owner: "less chubby"): 10 px at the sides instead of 12 */
+  padding: var(--rm-space-xs) calc(var(--rm-space-sm) + var(--rm-space-xs) / 2);
   background: var(--rm-color-surface-alt);
   color: var(--rm-color-text);
   cursor: pointer;
@@ -367,8 +368,9 @@ code {
   font: inherit;
   display: inline-grid;
   place-items: center;
-  min-width: 30px;
-  height: 30px;
+  /* 1.0.6: from the theme (was 30 px written here) */
+  min-width: var(--rm-shape-control-height);
+  height: var(--rm-shape-control-height);
   border: var(--rm-shape-border-width) solid transparent;
   border-radius: var(--rm-shape-button-radius);
   background: transparent;
@@ -1470,8 +1472,8 @@ code {
 }
 
 .icon-btn--small {
-  min-width: 24px;
-  height: 24px;
+  min-width: var(--rm-shape-control-height-small);
+  height: var(--rm-shape-control-height-small);
   font-size: var(--rm-font-size-small);
 }
 
@@ -5574,4 +5576,134 @@ select:not([multiple]) {
 .scripts-badge--ask {
   border-color: var(--rm-color-warning);
   background: var(--rm-color-warning-bg);
+}
+
+/* 1.0.6 (the owner, 7 Dec 2026): the staging list in the Changes view, like VS Code (mockup round 3) */
+.staging__top {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rm-space-xs);
+  padding: var(--rm-space-sm);
+  border-block-end: var(--rm-shape-border-width) solid var(--rm-color-border);
+}
+.staging__git {
+  display: flex;
+  align-items: center;
+  gap: var(--rm-space-xs);
+  min-inline-size: 0;
+}
+.staging__branch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--rm-space-xs);
+  min-inline-size: 0;
+  overflow: hidden;
+}
+.staging__branch-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  unicode-bidi: isolate;
+}
+.staging__commit {
+  inline-size: 100%;
+}
+.staging__hint {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--rm-space-xs);
+  margin: 0;
+}
+.staging__count {
+  font-size: var(--rm-font-size-small);
+  font-weight: var(--rm-font-weight-strong);
+  margin-inline-start: calc(var(--rm-space-xs) / 2);
+}
+.staging__pull,
+.gitbar__pull {
+  display: inline-flex;
+  align-items: center;
+  border-color: var(--rm-color-border);
+  padding-inline: var(--rm-space-xs);
+}
+.gitbar__pull--behind {
+  color: var(--rm-color-primary);
+  border-color: var(--rm-color-primary);
+}
+.staging__group {
+  list-style: none;
+}
+.staging__head {
+  display: flex;
+  align-items: center;
+  gap: var(--rm-space-xs);
+  padding: var(--rm-space-sm) var(--rm-space-sm) var(--rm-space-xs);
+}
+.staging__title {
+  margin: 0;
+  font-size: var(--rm-font-size-small);
+  font-weight: var(--rm-font-weight-strong);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--rm-color-text-muted);
+}
+.staging__ask {
+  font-size: var(--rm-font-size-small);
+}
+.staging__rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.staging__row {
+  padding-inline-end: var(--rm-space-xs);
+}
+.staging__row .icon-btn {
+  border-color: var(--rm-color-border);
+  color: var(--rm-color-text);
+  flex: none;
+}
+.staging__since {
+  font-size: var(--rm-font-size-small);
+  white-space: nowrap;
+}
+.staging__empty {
+  display: block;
+  padding: var(--rm-space-xs) var(--rm-space-sm);
+}
+.staging__chip {
+  font-size: var(--rm-font-size-small);
+}
+.staging__note {
+  margin: 0;
+  font-size: var(--rm-font-size-small);
+}
+.staging__links {
+  margin: var(--rm-space-xs) 0 0;
+  padding-inline-start: var(--rm-space-lg);
+}
+.staging__check {
+  align-items: flex-start;
+  margin-block-start: var(--rm-space-sm);
+}
+.compare__fold-all {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--rm-space-xs);
+}
+.compare__fold {
+  flex: none;
+}
+.compare__card--folded {
+  padding-block-end: var(--rm-space-sm);
+}
+.changes__going ul {
+  margin: var(--rm-space-xs) 0 0;
+  padding-inline-start: var(--rm-space-lg);
+  max-block-size: 10em;
+  overflow-y: auto;
+}
+.compare__files--empty {
+  max-inline-size: 28rem;
 }

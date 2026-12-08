@@ -3,7 +3,7 @@
 // so; "Report a problem" saves one text file with the description, diagnostics and log.
 import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { gitRepo, launch, scenario, temp } from '../harness.mjs'
+import { gitRepo, launch, scenario, temp, pushNow, closeChangesView } from '../harness.mjs'
 
 await scenario('E2E health', async (ctx) => {
   const { repo } = gitRepo('health')
@@ -32,10 +32,11 @@ await scenario('E2E health', async (ctx) => {
   await win.getByRole('button', { name: 'Back', exact: true }).click()
 
   console.log('A "nothing to do" message is blue, not red (0.14.1)')
-  await gitbar.getByRole('button', { name: /^Push/ }).click()
+  await pushNow(win)
   const note = gitbar.locator('.gitbar__notice', { hasText: 'Nothing to push yet' })
   await note.waitFor()
   check(await note.evaluate((el) => el.classList.contains('gitbar__notice--info')), '"Nothing to push yet" is shown as a neutral (blue) note')
+  await closeChangesView(win)
   await t.shot('health-0-note-light')
 
   console.log('Turn Export off on this PC')

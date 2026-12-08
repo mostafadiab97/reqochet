@@ -116,7 +116,8 @@ export function useGit(opts: { dataVersion: number; dirty: boolean; afterChange:
   const onPanelResult = (r: GitResult, quiet = false): void => {
     setState(r.state)
     if (r.ok) {
-      if (!quiet) setNotice({ ok: true, message: r.message })
+      // 1.0.6: staging answers with no message — no empty note
+      if (!quiet && r.message) setNotice({ ok: true, message: r.message })
       void afterChange()
     }
   }

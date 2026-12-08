@@ -3,7 +3,7 @@
 // same window.
 import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { gitRepo, launch, newItem, scenario, temp } from '../harness.mjs'
+import { gitRepo, launch, newItem, openCommitWindow, scenario, temp } from '../harness.mjs'
 
 await scenario('E2E git hooks', async (ctx) => {
   const { repo } = gitRepo('hooks')
@@ -25,8 +25,7 @@ await scenario('E2E git hooks', async (ctx) => {
   console.log('The first commit asks about the scripts')
   const gitbar = win.getByRole('region', { name: 'Git' })
   await gitbar.getByRole('button', { name: /^Changes/ }).click()
-  const view = win.getByRole('region', { name: 'Changes', exact: true })
-  await view.getByRole('button', { name: 'Commit…' }).click()
+  await openCommitWindow(win)
   const commit = win.getByRole('dialog', { name: 'Commit', exact: true })
   await commit.getByLabel('Commit message').fill('First requirement')
   await commit.getByRole('button', { name: /^Commit \d+ files?$/ }).click()

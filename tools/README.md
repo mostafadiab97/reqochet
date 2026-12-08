@@ -11,6 +11,7 @@ Scripts for developing and releasing reqochet. Each file's header explains its o
 | `generate-test-repo.mts` | Uniform generated items, for performance tests | `npm run gen:repo -- <folder> [count]` |
 | `generate-scenario-repo.mts` | Rich fictional data covering every case (what the example in `examples/` was made with: `-- <folder> 1200`) | `npm run gen:scenario -- <folder> [count]` |
 | `make_sample_xlsx.py` | The sample spreadsheet `samples/sample-requirements.xlsx` (for trying the Excel import) | `python tools/make_sample_xlsx.py <file>` |
+| `sample-hook.mjs` | A harmless Git `pre-commit` hook for trying reqochet's hooks question: it only writes one line to `.git/reqochet-sample-hook.log` and lets the commit go on. Never replaces a hook that is not the sample | `node tools/sample-hook.mjs <repository>` · `--remove` |
 | `check-privacy.mjs` | Fails the build when a tracked file contains a listed personal name, account or e-mail (runs in both workflows) | `node tools/check-privacy.mjs` |
 | `brand-icons.mjs` | Remakes `resources/brand/icon/png/*.png` and the two `.ico` files from the icon drawings (Playwright's Chromium + Python Pillow); a size with a drawing of its own (`reqochet-icon-16.svg`, `-20.svg`) uses that one | `node tools/brand-icons.mjs` |
 | `brand-ember.mjs` | Makes the Ember set of the brand drawings (`*-ember*.svg` in `resources/brand`) from the existing ones — colours only — and the 2000 px PNGs of the Ember and Arabic names | `node tools/brand-ember.mjs` |

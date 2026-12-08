@@ -69,7 +69,7 @@ describe('git-adapter with real repositories', { timeout: 90_000 }, () => {
     await put(a, 'src/code.c', 'int x;\n')
     let st = await git.status(a, 'requirements')
     expect(st.branch).toBe('main')
-    expect(st.changes).toEqual([{ path: 'requirements/items/SYS-1.md', kind: 'added', staged: false }])
+    expect(st.changes).toEqual([{ path: 'requirements/items/SYS-1.md', kind: 'added', staged: false, unstaged: true }])
 
     await git.commit(a, 'requirements', 'Add SYS-1')
     expect(sh(a, 'status', '--porcelain')).toContain('?? src/') // code file left alone
@@ -181,11 +181,11 @@ describe('status parsing', () => {
       ahead: 2,
       behind: 3,
       changes: [
-        { path: 'requirements/items/SYS-1.md', kind: 'modified', staged: false },
-        { path: 'requirements/items/with space.md', kind: 'added', staged: true },
-        { path: 'requirements/items/NEW.md', kind: 'renamed', staged: true, from: 'requirements/items/OLD.md' },
-        { path: 'requirements/items/SYS-2.md', kind: 'conflict', staged: false },
-        { path: 'requirements/items/SYS-3.md', kind: 'added', staged: false }
+        { path: 'requirements/items/SYS-1.md', kind: 'modified', staged: false, unstaged: true },
+        { path: 'requirements/items/with space.md', kind: 'added', staged: true, unstaged: false },
+        { path: 'requirements/items/NEW.md', kind: 'renamed', staged: true, unstaged: false, from: 'requirements/items/OLD.md' },
+        { path: 'requirements/items/SYS-2.md', kind: 'conflict', staged: false, unstaged: true },
+        { path: 'requirements/items/SYS-3.md', kind: 'added', staged: false, unstaged: true }
       ]
     })
   })

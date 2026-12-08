@@ -87,6 +87,8 @@ await scenario('E2E document export', async (ctx) => {
   check(/Printing part \d+ of \d+/.test(await progress.textContent()), 'the progress window says which part is printing')
   await t.shot('export-progress')
   await progress.getByRole('button', { name: 'Cancel' }).click()
+  // the owner's 1.0.5 test: the clean-up after Cancel took 5.7 s — the window says "Cancelling…" meanwhile
+  check(/Cancelling/.test((await progress.textContent().catch(() => '')) ?? '') || (await progress.count()) === 0, 'the window says "Cancelling…" until the export has stopped')
   await progress.waitFor({ state: 'detached', timeout: 15_000 })
   await t.app.evaluate(() => globalThis.__restorePrint())
   check(!existsSync(cancelled), 'Cancel leaves no file')

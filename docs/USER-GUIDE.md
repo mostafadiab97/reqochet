@@ -87,10 +87,15 @@ On the start screen:
 
 1. Click **Changes** in the top bar: every requirement you changed is listed, field by field, old and new side by side.
    When it says **+ settings**, the project settings changed too (item types, fields, link types, coverage rules in
-   `schema.yaml`); they are committed together with the requirements.
-2. Click **Commit…** in the Changes view's bar. A panel opens at the side: write a one-line summary ("Add door lock
-   requirements"), optionally details below it, and click **Commit**.
-3. Click **Push**: your colleagues get the change with **Pull**. (Or use **Commit and push** in the panel.)
+   `schema.yaml`); they are listed as their own rows.
+2. **Stage** what should go into the commit (1.0.6, like VS Code): **+** beside an item (or **Stage all**) moves it to
+   **Staged**. Only staged items are committed.
+3. Click **Commit N staged…** at the top of the list. A small window opens and lists what goes in: write a one-line
+   summary ("Add door lock requirements"), optionally details below it, and click **Commit**. With nothing staged the
+   button says **Commit…** and asks first whether to commit everything. Changed your mind before pushing? **Undo
+   commit** under the button takes it back; the changes come back staged.
+4. Click **Push** at the top of the list (it is there only while something is not pushed): your colleagues get the
+   change with **Pull** (the two-arrows button). (Or use **Commit and push** in the commit window.)
 
 A new project with no remote shows **Publish to a Git host…** instead of Pull and Push: create an empty repository on
 GitHub, GitLab, Azure DevOps or Bitbucket (no README), paste its address and click **Publish**. Which hosts work:
@@ -260,16 +265,35 @@ suspect. Click an item on the left to jump to its change; the left list follows 
 for every comparison (what a pull brought in, two versions, a branch); there **Export CSV** and **Export Markdown**
 sit at the top next to **Close changes**.
 
-- Take back one part with **↶** (a field, the text, one link), one item with **Discard this item's changes**, chosen
-  items with **Discard N chosen**, or everything with **Discard all changes**.
-- **One bar at the top (1.0.4):** what to show, the **Added / Changed / Deleted** filters, **Links** (the changed links
-  instead of the items), the filter box, **All** / **Discard…**, **Export** (compared versions), **Commit…** and **Close changes**. The button at the
-  start of the bar hides or shows the list of changed items; drag the line beside the list (or use ← → on it) to make
-  it wider. Both are remembered.
-- **Commit… (1.0.4; a small window in the middle since 1.0.5):** opens the commit window: a one-line summary, optional details (they become
-  the body of the commit message; Ctrl+Enter commits from there too), **Author: …** with **Change…** (sets it for this
-  repository only), then **Commit N files** or **Commit N files and push**. Esc or × closes it; what you typed stays.
-  Only the `requirements/` folder is committed — never your code.
+- **The Git area at the top of the list (1.0.6):** the branch, **Pull** (two arrows; a number when there is something
+  to get) and **Push** (only while something is not pushed). While the Changes view is open they are not in the top
+  bar; when it is closed, the branch and Pull are back up there.
+- **Staging, like VS Code (1.0.6):** two groups. **Staged** — what the next commit takes; **−** (or Space on the row)
+  takes an item out again, **Unstage all** takes all. **Changes** — what is not staged; **+** (or Space) stages an item,
+  **Stage all** stages all. Staging is Git's own: it stays after closing the view or the app, and matches the command
+  line. ↑ / ↓ move through the rows. An item changed again after staging is in both groups ("changed since staged"):
+  the commit takes the staged version.
+- **Discard:** **↶** beside an item in **Changes** throws its unstaged changes away (asks once); **Discard all** in the
+  group's header does it for all. A staged item has no discard — unstage it first; an item in both groups goes back to
+  its staged version. On the right, **↶** beside a field, the text or a link takes back just that part (not for staged
+  items).
+- **Commit N staged… (1.0.6):** opens the commit window: what goes in, a one-line summary, optional details (they
+  become the body of the commit message; Ctrl+Enter commits from there too), **Author: …** with **Change…** (sets it
+  for this repository only), then **Commit N files** or **Commit N files and push**. Esc or × closes it; what you typed
+  stays. Only the `requirements/` folder is committed — never your code. With nothing staged it asks **Commit all
+  changes?** (Cancel is the default; "From now on…" commits everything without asking — Settings → Environment →
+  Committing turns the question back on). A staged item that links to a new item that is not staged gets **A link
+  would be broken** with **Stage them too**.
+- **Undo commit:** under the Commit button while your last commit is not pushed yet. It asks once, then takes the
+  commit back: its changes come back staged, nothing is lost. A pushed commit is never touched.
+- **The right side** follows the list's order (staged first). **▾** in an item's header folds it to the header
+  (**Collapse all / Expand all** above the first item); a folded item opens again when it changes or when you pick it
+  in the list. The arrow-out-of-a-box button opens the item. When a change makes links to it suspect, the note says so
+  with **Show them** (opens the item on its Impact tab).
+- **The bar at the top:** what to show, the **Added / Changed / Deleted** filters, **Links** (the changed links
+  instead of the items), the filter box, **Export** (compared versions) and **×** (close). The button at the start of
+  the bar hides or shows the list; drag the line beside the list (or use ← → on it) to make it wider. Both are
+  remembered.
 - **Scripts of a project (Git hooks, 1.0.5):** reqochet asks before running a project's Git hooks — the first time you
   commit, push or pull in a project that has them, and again when they change. **Run them**, **Don't run them in
   reqochet** (your own Git program still runs them) or **Show me the scripts**. The answer is kept on this PC, never in

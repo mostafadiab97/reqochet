@@ -223,9 +223,9 @@ export function parseStatusV2(out: string): GitStatus {
     } else if (line.startsWith('u ')) {
       // u XY sub m1 m2 m3 mW h1 h2 h3 path
       const f = line.split(' ')
-      status.changes.push({ path: f.slice(10).join(' '), kind: 'conflict', staged: false })
+      status.changes.push({ path: f.slice(10).join(' '), kind: 'conflict', staged: false, unstaged: true })
     } else if (line.startsWith('? ')) {
-      status.changes.push({ path: line.slice(2), kind: 'added', staged: false })
+      status.changes.push({ path: line.slice(2), kind: 'added', staged: false, unstaged: true })
     }
   }
   // An upstream is configured but its remote branch does not exist (yet, or any more): treat as none,
@@ -235,10 +235,10 @@ export function parseStatusV2(out: string): GitStatus {
 }
 
 function change(xy: string, path: string): FileChange {
-  if (CONFLICT_CODES.has(xy)) return { path, kind: 'conflict', staged: false }
+  if (CONFLICT_CODES.has(xy)) return { path, kind: 'conflict', staged: false, unstaged: true }
   const [x, y] = [xy[0], xy[1]]
   const kind: FileChange['kind'] = x === 'D' || y === 'D' ? 'deleted' : x === 'A' ? 'added' : 'modified'
-  return { path, kind, staged: x !== '.' }
+  return { path, kind, staged: x !== '.', unstaged: y !== '.' }
 }
 
 /** Files Git refuses to overwrite: lines indented with a tab after "would be overwritten by merge:". */
@@ -434,6 +434,50 @@ export function createSystemGitAdapter(run: CommandRunner = defaultRunner): GitA
       if (added.length > 0) await git(root, ['reset', '-q', '--pathspec-from-file=-', '--pathspec-file-nul'], BULK_TIMEOUT, { input: nulList(added) })
       await withMessageFile(message, (file) => git(root, ['commit', '--quiet', '-F', file, '--only', '--', pathspec], BULK_TIMEOUT))
       return (await git(root, ['rev-parse', 'HEAD'])).trim()
+    },
+
+    async commitStaged(root, pathspec, message) {
+      // A temporary copy of the index holds only what is staged under the path: entries outside it go back to HEAD
+      // there (so the user's own staged files elsewhere are neither committed nor touched), and the commit is made
+      // from that copy. Afterwards the real index matches the new commit for the committed paths. (1.0.6)
+      const gitDir = (await git(root, ['rev-parse', '--absolute-git-dir'])).trim()
+      const tmp = join(await mkdtemp(join(tmpdir(), 'reqochet-index-')), 'index')
+      try {
+        const real = join(gitDir, 'index')
+        if (existsSync(real)) await writeFile(tmp, await readFile(real))
+        const env = { GIT_INDEX_FILE: tmp }
+        const hasHead = await git(root, ['rev-parse', '--verify', '--quiet', 'HEAD']).then(
+          () => true,
+          () => false
+        )
+        if (pathspec !== '.') {
+          // pathspec magic is off for every other call (GIT_LITERAL_PATHSPECS): on here, with the folder itself literal
+          const outside = [':(literal).', `:(exclude,literal)${pathspec}`]
+          const magic = { ...env, GIT_LITERAL_PATHSPECS: '0' }
+          if (hasHead) await git(root, ['reset', '-q', 'HEAD', '--', ...outside], BULK_TIMEOUT, { env: magic })
+          else await git(root, ['rm', '-r', '-q', '--cached', '--ignore-unmatch', '--', ...outside], BULK_TIMEOUT, { env: magic })
+        }
+        // a `.tmp` file (a save in progress) is never committed (1.0.2, A-07)
+        const tmpFiles = (await git(root, ['diff', '--cached', '--name-only', '-z', '--diff-filter=A', '--', pathspec], LOCAL_TIMEOUT, { env })).split('\0').filter((f) => f.endsWith('.tmp'))
+        if (tmpFiles.length > 0) await git(root, ['rm', '-q', '--cached', '--pathspec-from-file=-', '--pathspec-file-nul'], BULK_TIMEOUT, { env, input: nulList(tmpFiles) })
+        await withMessageFile(message, (file) => git(root, ['commit', '--quiet', '-F', file], BULK_TIMEOUT, { env }))
+        // the real index: the committed paths now equal HEAD; take the copy's entries for them (one read-tree would
+        // drop the user's other staged files, so only these paths are reset)
+        await git(root, ['reset', '-q', 'HEAD', '--', pathspec], BULK_TIMEOUT)
+        return (await git(root, ['rev-parse', 'HEAD'])).trim()
+      } finally {
+        await rm(dirname(tmp), { recursive: true, force: true })
+      }
+    },
+
+    async stage(root, paths) {
+      if (paths.length === 0) return
+      await git(root, ['add', '--all', '--pathspec-from-file=-', '--pathspec-file-nul'], BULK_TIMEOUT, { input: nulList(paths) })
+    },
+
+    async restoreWorktree(root, paths) {
+      if (paths.length === 0) return
+      await git(root, ['restore', '--worktree', '--pathspec-from-file=-', '--pathspec-file-nul'], BULK_TIMEOUT, { input: nulList(paths) })
     },
 
     async trackedFiles(root, path) {

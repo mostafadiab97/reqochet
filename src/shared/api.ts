@@ -140,6 +140,10 @@ export interface ItemChange {
   title?: string
   /** What to show: "SYS-K7Q3XM Temperature accuracy", "Schema (schema.yaml)", or the file path. */
   label: string
+  /** 1.0.6 (staging): this file has staged changes (Git's index) … */
+  staged?: boolean
+  /** … and/or changes in the working folder that are not staged. */
+  unstaged?: boolean
 }
 
 /** A baseline: a named, fixed version of the requirements (Git tag baseline/<name>). */
@@ -779,7 +783,15 @@ export interface ReqochetApi {
   // --- Git (all operate on the open repository; only requirements/ is committed)
   getGitState(): Promise<GitState>
   /** Commits all changes under requirements/. */
-  commit(message: string): Promise<GitResult>
+  /**
+   * Commits. 1.0.6: `staged` = only what is staged (the staging list); without it every change under the requirements
+   * folder (the window's "Commit all" when nothing is staged).
+   */
+  commit(message: string, staged?: boolean): Promise<GitResult>
+  /** 1.0.6: stages these files (paths from `GitState.changes`). */
+  stageChanges(paths: string[]): Promise<GitResult>
+  /** 1.0.6: takes these files out of the staged set; the files keep their changes. */
+  unstageChanges(paths: string[]): Promise<GitResult>
   /**
    * Fetches and merges the remote branch. Items both sides changed are combined field by field; when some part was
    * changed differently on both sides, nothing is changed yet and the result carries a `plan` with the questions.
@@ -822,7 +834,11 @@ export interface ReqochetApi {
   /** Never forces. Publishes the branch if it is not on the remote yet. */
   push(): Promise<GitResult>
   /** Undoes uncommitted changes of these files (paths from GitState.changes). */
-  discardChanges(paths: string[]): Promise<GitResult>
+  /**
+   * Discards changes. 1.0.6: `keepStaged` = only what is not staged — a staged version stays (the file goes back to
+   * it); a file with only staged changes is not touched.
+   */
+  discardChanges(paths: string[], keepStaged?: boolean): Promise<GitResult>
   setGitIdentity(name: string, email: string): Promise<GitResult>
   /** Takes back the last commit if it was not pushed; its changes become uncommitted again. */
   undoLastCommit(): Promise<GitResult>
@@ -989,6 +1005,8 @@ export const Channels = {
   checkFields: 'ws:checkFields',
   getGitState: 'git:state',
   commit: 'git:commit',
+  stageChanges: 'git:stage',
+  unstageChanges: 'git:unstage',
   pull: 'git:pull',
   pullFrom: 'git:pullFrom',
   finishPull: 'git:finishPull',
