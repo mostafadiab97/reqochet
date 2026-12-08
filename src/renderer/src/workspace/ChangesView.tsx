@@ -235,8 +235,9 @@ export function ChangesView(props: {
   }, [data, stagedAll, stageOf])
   // a folded card opens by itself when its change changes again (GitHub's "Viewed"): folded = remembered and unchanged
   const foldedNow = useMemo(() => {
-    const now = new Map((data?.entries ?? []).map((e) => [e.id, foldKey(e)]))
-    return new Set([...folded].filter(([id, key]) => now.get(id) === key).map(([id]) => id))
+    if (folded.size === 0) return new Set<string>()
+    const byId = new Map((data?.entries ?? []).filter((e) => folded.has(e.id)).map((e) => [e.id, e]))
+    return new Set([...folded].filter(([id, key]) => byId.has(id) && foldKey(byId.get(id) as CompareEntry) === key).map(([id]) => id))
   }, [data, folded])
   const titleOf = (id: string): string => data?.entries.find((e) => e.id === id)?.title || id
   const linksAdded = data?.links.filter((l) => l.change === 'added').length ?? 0
@@ -434,7 +435,7 @@ export function ChangesView(props: {
           </button>
         )}
         {showPush && props.onPush && (
-          <button type="button" className="btn btn--small btn--accent" title={T.git.pushTooltip} onClick={props.onPush}>
+          <button type="button" className="btn btn--small btn--accent" title={props.blocked ?? T.git.pushTooltip} disabled={props.pulling || props.blocked !== null || locked !== null} onClick={props.onPush}>
             {git.ahead === 0 && (git.pendingBaselines ?? 0) > 0 ? T.git.pushBaselines(git.pendingBaselines ?? 0) : T.git.push(git.ahead)}
           </button>
         )}
@@ -765,13 +766,28 @@ export function ChangesView(props: {
             </details>
           )}
 
+          {/* CR106-03: with the list hidden or the Links tab open, the Git area (branch, Pull, Push, Commit) sits on its own
+              — the top bar does not show them while this view is open */}
+          {git && props.onCommitResult && (listHidden || tab === 'links') && !(data.entries.length === 0 && data.reviewedOnly.length === 0) && (
+            <ul className="compare__files staging__only" aria-label={T.compare.changedItems}>
+              {stagingTop}
+            </ul>
+          )}
           {tab === 'items' ? (
             data.entries.length === 0 && data.reviewedOnly.length === 0 ? (
               git && props.onCommitResult ? (
-                // 1.0.6: the Git area (branch, Pull, Push) stays at hand with nothing to show
+                // 1.0.6: the Git area (branch, Pull, Push) stays at hand with nothing to show; project settings that
+                // changed alone are still listed, to stage or discard (CR106-04)
                 <ul className="compare__list compare__files compare__files--empty scroll" aria-label={T.compare.changedItems}>
                   {stagingTop}
-                  <li className="muted compare__empty">{uncommitted ? T.changesPanel.none : T.compare.noChange}</li>
+                  {uncommitted && others.length > 0 ? (
+                    <>
+                      {group('staged', [], otherStaged)}
+                      {group('changes', [], otherUnstaged)}
+                    </>
+                  ) : (
+                    <li className="muted compare__empty">{uncommitted ? T.changesPanel.none : T.compare.noChange}</li>
+                  )}
                 </ul>
               ) : (
                 <p className="muted compare__empty">{uncommitted ? T.changesPanel.none : T.compare.noChange}</p>

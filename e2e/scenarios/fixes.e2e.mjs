@@ -190,7 +190,7 @@ await scenario('E2E fixes', async (ctx) => {
   const listAfter = (await view.locator('.compare__files').boundingBox())?.width ?? 0
   check(listAfter > listBefore + 20, `the list gets wider with the keyboard (${Math.round(listBefore)} → ${Math.round(listAfter)} px)`)
   await bar.getByRole('button', { name: 'Hide the list of changed items' }).click()
-  check((await view.locator('.compare__files').count()) === 0, 'the list can be hidden completely')
+  check((await view.locator('.compare__files:not(.staging__only)').count()) === 0 && (await view.locator('.staging__only .staging__commit').count()) === 1, 'the list can be hidden completely; the Git area and Commit stay at hand (CR106-03)')
   check((await win.evaluate(() => localStorage.getItem('reqochet.changesListHidden'))) === '1', '…and that is remembered')
   await bar.getByRole('button', { name: 'Show the list of changed items' }).click()
   await view.locator('.compare__files').waitFor()

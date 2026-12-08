@@ -440,7 +440,10 @@ export function createSystemGitAdapter(run: CommandRunner = defaultRunner): GitA
       // A temporary copy of the index holds only what is staged under the path: entries outside it go back to HEAD
       // there (so the user's own staged files elsewhere are neither committed nor touched), and the commit is made
       // from that copy. Afterwards the real index matches the new commit for the committed paths. (1.0.6)
-      const gitDir = (await git(root, ['rev-parse', '--absolute-git-dir'])).trim()
+      const [gitDir = '', prefix = ''] = (await git(root, ['rev-parse', '--absolute-git-dir', '--show-prefix'])).split('\n').map((l) => l.trim())
+      // the pathspecs below are relative to `root`: a root inside a bigger repository would let files staged outside it
+      // into the commit (SEC-106-01) — reqochet opens only a repository's top folder, so refuse anything else
+      if (prefix !== '') throw new GitError('not the repository top folder', ['commit'], 1, '', '')
       const tmp = join(await mkdtemp(join(tmpdir(), 'reqochet-index-')), 'index')
       try {
         const real = join(gitDir, 'index')
@@ -455,15 +458,15 @@ export function createSystemGitAdapter(run: CommandRunner = defaultRunner): GitA
           const outside = [':(literal).', `:(exclude,literal)${pathspec}`]
           const magic = { ...env, GIT_LITERAL_PATHSPECS: '0' }
           if (hasHead) await git(root, ['reset', '-q', 'HEAD', '--', ...outside], BULK_TIMEOUT, { env: magic })
-          else await git(root, ['rm', '-r', '-q', '--cached', '--ignore-unmatch', '--', ...outside], BULK_TIMEOUT, { env: magic })
+          // first commit: --force, or Git refuses a file staged and changed again ("AM") — only the copy is touched (CR106-02)
+          else await git(root, ['rm', '-r', '-q', '--cached', '--force', '--ignore-unmatch', '--', ...outside], BULK_TIMEOUT, { env: magic })
         }
-        // a `.tmp` file (a save in progress) is never committed (1.0.2, A-07)
+        // a `.tmp` file (a save in progress) is never committed (1.0.2, A-07); in the real index it stays staged (QA-02)
         const tmpFiles = (await git(root, ['diff', '--cached', '--name-only', '-z', '--diff-filter=A', '--', pathspec], LOCAL_TIMEOUT, { env })).split('\0').filter((f) => f.endsWith('.tmp'))
         if (tmpFiles.length > 0) await git(root, ['rm', '-q', '--cached', '--pathspec-from-file=-', '--pathspec-file-nul'], BULK_TIMEOUT, { env, input: nulList(tmpFiles) })
         await withMessageFile(message, (file) => git(root, ['commit', '--quiet', '-F', file], BULK_TIMEOUT, { env }))
-        // the real index: the committed paths now equal HEAD; take the copy's entries for them (one read-tree would
-        // drop the user's other staged files, so only these paths are reset)
-        await git(root, ['reset', '-q', 'HEAD', '--', pathspec], BULK_TIMEOUT)
+        // the real index needs no change: its staged entries are exactly what was committed (CR106-10: no reset, so
+        // files another program staged meanwhile, and staged .tmp files, stay staged)
         return (await git(root, ['rev-parse', 'HEAD'])).trim()
       } finally {
         await rm(dirname(tmp), { recursive: true, force: true })

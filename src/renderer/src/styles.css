@@ -1472,8 +1472,6 @@ code {
 }
 
 .icon-btn--small {
-  min-width: var(--rm-shape-control-height-small);
-  height: var(--rm-shape-control-height-small);
   font-size: var(--rm-font-size-small);
 }
 
@@ -5706,4 +5704,28 @@ select:not([multiple]) {
 }
 .compare__files--empty {
   max-inline-size: 28rem;
+}
+.staging__only {
+  list-style: none;
+  margin: 0 0 var(--rm-space-sm);
+  padding: 0;
+  max-inline-size: 28rem;
+}
+/* UX-2 (review 1.0.6): the row's buttons keep their place; the title shrinks */
+.staging__row .compare__file {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+.staging__row .compare__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.staging__row {
+  display: flex;
+  align-items: center;
+  gap: var(--rm-space-xs);
+  border-block-end: var(--rm-shape-border-width) solid var(--rm-color-border);
+}
+.modal__footer {
+  gap: var(--rm-space-sm);
 }

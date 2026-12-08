@@ -283,7 +283,7 @@ export function GitBar(props: {
 
 /**
  * Commit tools at the top of the Changes view (uncommitted changes; 1.0.3: no side panel any more): the commit message and Commit, the name /
- * e-mail form when Git does not know the user yet, and Undo last commit while it is not pushed.
+ * e-mail form when Git does not know the user yet. (Undo commit moved to the Changes view's list in 1.0.6.)
  * The changed items themselves are listed in the middle area (ChangesView).
  */
 export function CommitTools(props: {
@@ -310,7 +310,6 @@ export function CommitTools(props: {
     setDetails('')
   }
   const [busy, setBusy] = useState(false)
-  const [confirm, setConfirm] = useState<string | null>(null)
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -464,25 +463,7 @@ export function CommitTools(props: {
             </form>
           )
         )}
-        {state.canUndoCommit && state.lastCommitMessage && (
-          <div className="changes__undo">
-            {confirm === '#undo' ? (
-              <span className="actions">
-                <span>{T.changesPanel.undoAsk(state.lastCommitMessage)}</span>
-                <button type="button" className="btn btn--small" disabled={locked} onClick={() => void run(() => window.reqochet.undoLastCommit(), () => setConfirm(null))}>
-                  {T.changesPanel.undoCommit}
-                </button>
-                <button type="button" className="btn btn--small" onClick={() => setConfirm(null)}>
-                  {T.changesPanel.keep}
-                </button>
-              </span>
-            ) : (
-              <button type="button" className="link-btn" disabled={locked} onClick={() => setConfirm('#undo')} title={T.changesPanel.undoTooltip}>
-                {T.changesPanel.undoLast(state.lastCommitMessage)}
-              </button>
-            )}
-          </div>
-        )}
+        {/* 1.0.6 (UI/UX review UX-7): Undo commit lives under the Commit button in the Changes view, not here */}
         {error && (
           <p className="notice notice--error" role="alert">
             {error}

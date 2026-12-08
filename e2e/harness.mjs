@@ -220,7 +220,7 @@ export async function openCommitWindow(win) {
   await view.locator('.staging__commit').click()
   const ask = win.getByRole('alertdialog', { name: 'Commit all changes?' })
   await panel.or(ask).first().waitFor()
-  if (await ask.isVisible()) await ask.getByRole('button', { name: /^Commit all/ }).click()
+  if (await ask.isVisible()) await ask.getByRole('button', { name: /^Commit (all|it)/ }).click()
   await panel.getByLabel('Commit message').waitFor()
   return panel
 }

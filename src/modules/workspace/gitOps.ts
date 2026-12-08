@@ -224,7 +224,8 @@ export function createGitOps(deps: GitOpsDeps) {
       const st = await state(s)
       const text = message.trim()
       if (!text) return fail(s, T.gitMsg.needMessage)
-      const going = onlyStaged ? st.changes.filter((c) => c.staged) : st.changes
+      // a save in progress (`.tmp`) is never committed, so it does not count (CR106-11)
+      const going = onlyStaged ? st.changes.filter((c) => c.staged && !c.path.endsWith('.tmp')) : st.changes
       if (going.length === 0) return fail(s, onlyStaged ? T.gitMsg.nothingStaged : T.gitMsg.nothingToCommit, undefined, true)
       if (!st.identity.name || !st.identity.email) return fail(s, T.gitMsg.needIdentity)
       try {
@@ -293,8 +294,9 @@ export function createGitOps(deps: GitOpsDeps) {
       const st = await state(s)
       const allowed = new Set(st.changes.map((c) => c.path))
       const picked = paths.filter((p) => allowed.has(p))
-      // a staged rename lists only its new path: its old path goes with it
-      const fromOf = new Map((await git.status(s.repo.root, reqPath(s.repo))).changes.filter((c) => c.kind === 'renamed' && c.from).map((c) => [c.path, c.from as string]))
+      // a staged rename lists only its new path: unstaging takes its old path with it (staging must not: the old path
+      // is gone from disk and from the index, and `git add` would stop on it — CR106-01)
+      const fromOf = stage ? new Map<string, string>() : new Map((await git.status(s.repo.root, reqPath(s.repo))).changes.filter((c) => c.kind === 'renamed' && c.from).map((c) => [c.path, c.from as string]))
       const wanted = [...new Set([...picked, ...picked.flatMap((p) => (fromOf.has(p) ? [fromOf.get(p) as string] : []))])]
       if (wanted.length === 0) return done(s, '')
       try {
@@ -312,6 +314,7 @@ export function createGitOps(deps: GitOpsDeps) {
       const blocked = await precheck(s)
       if (blocked) return blocked
       const st = await state(s)
+      let keptBack = 0
       if (keepStaged) {
         // 1.0.6: only what is not staged — a file with a staged version goes back to it; staged-only files stay
         const byPath = new Map(st.changes.map((c) => [c.path, c]))
@@ -325,6 +328,7 @@ export function createGitOps(deps: GitOpsDeps) {
               log.info(`Discarded ${back.length} unstaged change(s), staged versions kept`)
               return done(s, T.gitMsg.discarded(back.length))
             }
+            keptBack = back.length
           } catch (e) {
             log.error('Discard failed', e)
             return fail(s, explainGitError(e))
@@ -341,7 +345,7 @@ export function createGitOps(deps: GitOpsDeps) {
         await git.discard(s.repo.root, wanted)
         await deps.resync()
         log.info(`Discarded ${wanted.length} changes${wanted.length <= 20 ? `: ${wanted.join(', ')}` : ''}`)
-        return done(s, T.gitMsg.discarded(picked.length))
+        return done(s, T.gitMsg.discarded(picked.length + keptBack))
       } catch (e) {
         log.error('Discard failed', e)
         return fail(s, explainGitError(e))
