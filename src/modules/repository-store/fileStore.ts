@@ -31,9 +31,13 @@ const readSchema = (file: string): Promise<string> => readPlainFile(file, MAX_SC
 const schemaProblem = (e: Error): string => ((e as NotReadableError).reason === 'not-plain' ? T.coreMsg.notPlainFile : T.coreMsg.fileTooLarge(MAX_SCHEMA_BYTES / 1_000_000))
 
 const MAX_ITEM_FILE_BYTES = 5_000_000
-/** True when the name can be a document folder: a plain folder name, not hidden. */
+/** 1.1.0 (R-05): the folder for pictures, requirements/attachments/<ID>/ — reserved, never a document. */
+export const ATTACHMENTS_DIR = 'attachments'
+/** True when the name can be a document folder: a plain folder name, not hidden, not the pictures folder. */
 export const isDocumentName = (name: string): boolean =>
   name.length > 0 &&
+  // exactly this name (CR110-08: an existing "Attachments" document keeps working)
+  name !== ATTACHMENTS_DIR &&
   name.length <= 80 &&
   !/^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(\.|$)/i.test(name) &&
   // no invisible format characters (direction marks, zero-width): a name must look like what it is

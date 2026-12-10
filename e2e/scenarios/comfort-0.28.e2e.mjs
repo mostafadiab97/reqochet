@@ -1,5 +1,5 @@
 // 0.28.0 daily comfort part 2: templates per type, sentence patterns and writing hints, saved views.
-import { gitRepo, launch, newItem, scenario } from '../harness.mjs'
+import { editText, gitRepo, launch, newItem, scenario, textEditor } from '../harness.mjs'
 
 await scenario('E2E comfort 2', async (ctx) => {
   const { repo } = gitRepo('comfort2')
@@ -9,11 +9,11 @@ await scenario('E2E comfort 2', async (ctx) => {
   await win.getByRole('button', { name: 'Create requirements folder' }).click()
   await win.locator('.first-run').waitFor()
   const editor = win.locator('.editor')
-  const text = editor.getByRole('textbox', { name: 'Text', exact: true })
+  const text = { value: async () => ((await textEditor(win).textContent()) ?? '').trim(), fill: (v) => editText(win, v) }
 
   console.log('A new test case starts with its template')
   await newItem(win, 'test-case')
-  check((await text.inputValue()).startsWith('Preconditions:'), 'the text box holds the Test Case template')
+  check((await text.value()).startsWith('Preconditions:'), 'the text box holds the Test Case template')
   await win.getByPlaceholder('Short name of the requirement').fill('Door test')
   await win.getByRole('button', { name: 'Save', exact: true }).click()
   await win.getByRole('button', { name: 'Saved ✓' }).waitFor()
@@ -29,7 +29,7 @@ await scenario('E2E comfort 2', async (ctx) => {
   await t.shot('comfort2-1-hints')
   await text.fill('')
   await editor.getByLabel('Insert a pattern').selectOption({ index: 2 })
-  check((await text.inputValue()) === 'When <trigger>, the <system> shall <response>.', 'the pattern is inserted into the text')
+  check((await text.value()) === 'When <trigger>, the <system> shall <response>.', 'the pattern is inserted into the text')
   await text.fill('When the car moves, the door shall lock within 2 s.')
   check((await hints.count()) === 0, 'a clear requirement shows no hints')
   await win.getByRole('button', { name: 'Save', exact: true }).click()

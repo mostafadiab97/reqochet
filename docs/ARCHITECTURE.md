@@ -90,8 +90,23 @@ requirements/
   Software/…            another document (0.17): its own tree and outline numbers
 ```
 
-- **Documents** (0.17): every folder directly under `requirements/` that does not start with a dot is a
-  document; an item's document is the first folder of its path (`documentOfPath`, `shared/domain.ts`), never a key in
+- **Pictures** (1.1.0, R-05): `requirements/attachments/<ID>/<file>` (PNG, JPEG, GIF, WebP; checked by their first
+  bytes), linked from the text as `/requirements/attachments/<ID>/<file>`. The name `attachments` is reserved: never a
+  document. `workspace/pictures.ts` writes, reads (as a data address for the window), lists and deletes them and never
+  follows a link (symlink) in that folder; `compare.ts` puts a picture's paths into its item's entry, so staging,
+  committing and discarding the item take it along.
+- **Rich text** (1.1.0, 3a): the window owns the Markdown form. `src/renderer/src/rich/`: `extensions.ts` (the one
+  Tiptap extension list — marks as `<u>`, `<mark>`, `<span data-color>`; `@` references `[ID](#ID)`; raw blocks;
+  merged tables as small HTML; equations; Mermaid code blocks), `canonical.ts` (the editor's form and the Tidy rule:
+  parse + serialize with our own escaping, then refuse on lost words, unknown HTML, comments, footnotes, hard breaks,
+  instability), `editorText.ts` (**block keeping**: a text is split into its top-level blocks; untouched blocks are
+  written back byte for byte, only edited ones in the editor's form), `RichTextEditor.tsx`, `staticRender.ts` +
+  `RichCompare.tsx` (the Changes view's formatted compare), `diagrams.ts` (Mermaid, loaded on first use; the ELK layout
+  is stubbed out in `electron.vite.config.mts`). The core never formats Markdown: **Tidy all texts** gets the texts
+  (`allTexts`), the window computes the form, `tidyTexts` writes each text only if the file still has the text the
+  window read, and moves the link confirmations of links that were up to date.
+- **Documents** (0.17): every folder directly under `requirements/` that does not start with a dot (and is not
+  `attachments`) is a document; an item's document is the first folder of its path (`documentOfPath`, `shared/domain.ts`), never a key in
   the file. Projects made before 0.17 have one document called `items` (the window offers a real name: a folder rename
   in one commit, `workspace.renameDocument`). `.md` files directly in `requirements/` (except README.md) are "loose"
   items, document `''`. A tree never spans documents (save, move, multi-move and import refuse or avoid a parent from another document; a hand-moved or copied file whose parent is elsewhere gets a warning, is listed and numbered at its own document's top level and not under the old parent — the index's top-level query takes items whose parent is in another document or missing, and the children query keeps to the parent's document); outline

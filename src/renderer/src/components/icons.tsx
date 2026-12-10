@@ -194,6 +194,46 @@ const SHAPES = {
       {line(8, 21, 16, 21)}
       {line(12, 17, 12, 21)}
     </>
+  ),
+  // 1.1.0 the text editor's formatting bar
+  bold: <path d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8" />,
+  italic: <path d="M19 4h-9M14 20H5M15 4 9 20" />,
+  underline: <path d="M6 4v6a6 6 0 0 0 12 0V4M4 20h16" />,
+  strike: <path d="M16 4H9a3 3 0 0 0-2.83 4M14 12a4 4 0 0 1 0 8H6M4 12h16" />,
+  highlight: <path d="m9 11-6 6v3h9l3-3M22 12l-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4" />,
+  textColor: <path d="M4 20h16M6 16l6-12 6 12M8 12h8" />,
+  heading: <path d="M6 12h12M6 20V4M18 20V4" />,
+  listBullet: <path d="M3 12h.01M3 18h.01M3 6h.01M8 12h13M8 18h13M8 6h13" />,
+  listOrdered: <path d="M10 12h11M10 18h11M10 6h11M4 10h2M4 6h1v4M6 18H4c0-1 2-2 2-3s-1-1.5-2-1" />,
+  listChecks: <path d="m3 17 2 2 4-4M3 7l2 2 4-4M13 6h8M13 12h8M13 18h8" />,
+  quote: <path d="M17 6H3M21 12H8M21 18H8M3 12v6" />,
+  code: <path d="m16 18 6-6-6-6M8 6l-6 6 6 6" />,
+  codeBlock: (
+    <>
+      <rect width={18} height={18} x={3} y={3} rx={2} />
+      <path d="m10 9-3 3 3 3M14 15l3-3-3-3" />
+    </>
+  ),
+  link: <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />,
+  atSign: (
+    <>
+      <circle cx={12} cy={12} r={4} />
+      <path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8" />
+    </>
+  ),
+  source: <path d="m18 16 4-4-4-4M6 8l-4 4 4 4M14.5 4l-5 16" />,
+  table: (
+    <>
+      <rect width={18} height={18} x={3} y={3} rx={2} />
+      <path d="M3 9h18M3 15h18M9 3v18M15 3v18" />
+    </>
+  ),
+  picture: (
+    <>
+      <rect width={18} height={18} x={3} y={3} rx={2} />
+      <circle cx={9} cy={9} r={2} />
+      <path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21" />
+    </>
   )
 } as const
 

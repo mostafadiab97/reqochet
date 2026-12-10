@@ -1,7 +1,7 @@
 // 0.16.4 — first run, the row menu from the keyboard, where a new item goes, the Text box cursor, the Changes counter.
 import { mkdirSync, copyFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { gitIn, gitRepo, launch, root, scenario, newItem } from '../harness.mjs'
+import { gitIn, gitRepo, launch, root, scenario, newItem, editText } from '../harness.mjs'
 
 await scenario('E2E screens-2', async (ctx) => {
   const { repo } = gitRepo('fix0164')
@@ -56,22 +56,18 @@ await scenario('E2E screens-2', async (ctx) => {
   await win.keyboard.press('ArrowDown')
   await win.keyboard.press('Escape')
 
-  console.log('owner 0.16.3 — the Text box cursor goes where the preview was clicked')
+  console.log('owner 0.16.3 / 1.1.0 — a click in the formatted text puts the cursor there')
   await win.locator('.table__row', { hasText: 'Alpha' }).first().click()
-  await win.locator('#editor-text, .editor__preview').first().waitFor()
-  const box = win.locator('#editor-text')
-  if (await box.count()) {
-    await box.fill('first line\nsecond line')
-    await win.keyboard.press('Control+s')
-    // wait until the save is done (Save greys out): on a slow runner the next click otherwise asks "unsaved changes?"
-    const save = win.locator('.editor').getByRole('button', { name: 'Save', exact: true }).first()
-    for (let i = 0; i < 100 && !(await save.isDisabled().catch(() => true)); i++) await win.waitForTimeout(100)
-    await win.locator('.table__row', { hasText: 'Bravo' }).first().click()
-    await win.locator('.table__row', { hasText: 'Alpha' }).first().click()
-  }
-  const preview = win.locator('.text-preview').first()
-  await preview.waitFor({ timeout: 5000 })
-  await preview.getByText('second line').click()
-  const at = await win.locator('#editor-text').evaluate((el) => el.selectionStart)
-  check(at > 0, `the cursor is not at the start after clicking the second line (${at})`)
+  await editText(win, 'first line\n\nsecond line')
+  await win.keyboard.press('Control+s')
+  // wait until the save is done (Save greys out): on a slow runner the next click otherwise asks "unsaved changes?"
+  const save = win.locator('.editor').getByRole('button', { name: 'Save', exact: true }).first()
+  for (let i = 0; i < 100 && !(await save.isDisabled().catch(() => true)); i++) await win.waitForTimeout(100)
+  await win.locator('.table__row', { hasText: 'Bravo' }).first().click()
+  await win.locator('.table__row', { hasText: 'Alpha' }).first().click()
+  const formatted = win.locator('.editor .rich__content')
+  await formatted.getByText('second line').click()
+  await win.keyboard.press('End')
+  await win.keyboard.type('!')
+  check(((await formatted.textContent()) ?? '').includes('second line!'), 'typing goes where the second line was clicked')
 })

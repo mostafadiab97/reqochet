@@ -355,6 +355,12 @@ export function registerIpc(services: Services, paths: Paths): void {
       if (dir && (await stat(dir).catch(() => null))?.isDirectory()) await shell.openPath(dir)
     },
     keepRescueCopy: (_e, item) => ws.keepRescueCopy(v.item(item)),
+    allTexts: () => ws.allTexts(),
+    addPicture: (_e, id, name, type, bytes) => ws.addPicture(v.id(id), v.str(name, 'file name', 200), v.str(type, 'picture type', 50), v.bytes(bytes, 25_000_000)),
+    readPicture: (_e, path) => ws.readPicture(v.str(path, 'picture', 500)),
+    itemPictures: (_e, id) => ws.itemPictures(v.id(id)),
+    deletePictures: (_e, id) => ws.deletePictures(v.id(id)),
+    tidyTexts: (_e, changes) => ws.tidyTexts(v.tidyChanges(changes)),
     restoreKeptCopy: (_e, path) => ws.restoreKeptCopy(v.keptCopyPath(path)),
     discardKeptCopy: (_e, path) => ws.discardKeptCopy(v.keptCopyPath(path)),
     showKeptCopy: async (_e, path) => {

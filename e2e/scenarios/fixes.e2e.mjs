@@ -177,9 +177,9 @@ await scenario('E2E fixes', async (ctx) => {
   // like GitHub: fold a card to its header; Collapse all / Expand all above the first one; no Impact button
   const card = view.locator('.compare__card').first()
   await card.getByRole('button', { name: `Collapse or expand ${rowTitle}` }).click()
-  check((await card.locator('.diff__text, .diff__row').count()) === 0 && (await card.locator('.compare__card-head').isVisible()), 'the fold button leaves only the header')
+  check((await card.locator('.diff__text, .rich-diff, .diff__row').count()) === 0 && (await card.locator('.compare__card-head').isVisible()), 'the fold button leaves only the header')
   await view.getByRole('button', { name: 'Expand all' }).click()
-  await card.locator('.diff__text, .diff__row').first().waitFor()
+  await card.locator('.diff__text, .rich-diff, .diff__row').first().waitFor()
   check((await card.getByRole('button', { name: 'Impact' }).count()) === 0, 'Expand all opens it again; the card has no Impact button any more')
   // the list: resizable (remembered) and can be hidden completely
   const handle = view.getByRole('separator', { name: 'Width of the list of changed items' })
@@ -195,9 +195,9 @@ await scenario('E2E fixes', async (ctx) => {
   await bar.getByRole('button', { name: 'Show the list of changed items' }).click()
   await view.locator('.compare__files').waitFor()
   const detail = view.getByRole('region', { name: `Change ${editedId}` })
-  await detail.locator('.diff__text').waitFor()
+  await detail.locator('.diff__text, .rich-diff').first().waitFor()
   check((await detail.locator('.diff__mark--new').allTextContents()).join('').includes('Changed'), 'the new text marks the changed words (green, right)')
-  check((await detail.locator('.diff__src--old').allTextContents()).some((x) => x.startsWith('Text of')), 'the old line is on the left')
+  check((await detail.locator('.diff__src--old').allTextContents()).some((x) => x.replace(/^[−+]/, '').startsWith('Text of')), 'the old line is on the left')
   const oldBox = await detail.locator('.diff__src--old').first().boundingBox()
   const newBox = await detail.locator('.diff__src--new').first().boundingBox()
   check(oldBox && newBox && oldBox.x < newBox.x && Math.abs(oldBox.y - newBox.y) < 2, 'old and new side by side')

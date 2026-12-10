@@ -86,6 +86,22 @@ export function linkDecisions(v: unknown): LinkDecision[] {
   })
 }
 
+/** 1.1.0 pictures: the bytes of a file from the window. */
+export function bytes(v: unknown, max: number): Uint8Array {
+  if (!(v instanceof Uint8Array) || v.byteLength > max) return bad('picture')
+  return v
+}
+
+/** 1.1.0 "Tidy all texts": IDs and the two texts of each change. */
+export function tidyChanges(v: unknown): { id: string; from: string; to: string }[] {
+  if (!Array.isArray(v) || v.length > 200_000) return bad('tidy changes')
+  return v.map((c: unknown) => {
+    // a missing text is refused, never read as '' (CR110-12: it would empty the item)
+    if (!isObj(c) || typeof c.from !== 'string' || typeof c.to !== 'string') return bad('tidy change')
+    return { id: id(c.id), from: text(c.from, 'text'), to: text(c.to, 'text') }
+  })
+}
+
 const HASH = /^[0-9a-f]{0,64}$/
 /** Finishing a pull uses only which commits were planned; everything else is worked out again (M8). */
 export function mergePlan(v: unknown): MergePlan {

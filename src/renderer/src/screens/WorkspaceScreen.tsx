@@ -9,6 +9,7 @@ import { FieldsDialog, useColumnPrefs } from '../workspace/FieldsPanel'
 import { TypesDialog } from '../workspace/TypesPanel'
 import { HistoryDialog } from '../workspace/HistoryDialog'
 import { ChangesView } from '../workspace/ChangesView'
+import { TidyDialog } from '../workspace/TidyDialog'
 import { TraceabilityView } from '../workspace/TraceabilityView'
 import { GitBar } from '../workspace/GitPanels'
 import { MergeDialog } from '../workspace/MergeDialog'
@@ -139,6 +140,7 @@ export function WorkspaceScreen({
   // 0.27.0 daily comfort: duplicate (asked only for an item with items below it), change many, a short "done" note
   const [duplicating, setDuplicating] = useState<{ id: string; childCount: number } | null>(null)
   const [changing, setChanging] = useState<string[] | null>(null)
+  const [tidying, setTidying] = useState(false)
   const [done, setDone] = useState<string | null>(null)
   // 0.28.0 saved views: loaded at start and again after a pull or a refresh (shared views travel with Git)
   const [savedViews, setSavedViews] = useState<SavedViews | null>(null)
@@ -656,6 +658,7 @@ export function WorkspaceScreen({
             canExport={info.itemCount > 0}
             onExport={() => setExportOpen({})}
             onImport={() => guarded(() => setImporting({ file: null, newProject: false }))}
+            onTidy={() => guarded(() => setTidying(true))}
             expanding={expanding}
             onExpandAll={() => void expandAll()}
             onCollapseAll={() => tree.current?.collapseAll()}
@@ -983,6 +986,17 @@ export function WorkspaceScreen({
           onError={(m) => {
             setDuplicating(null)
             setNotice(m)
+          }}
+        />
+      )}
+      {tidying && (
+        <TidyDialog
+          onDone={(m) => {
+            setTidying(false)
+            if (m === null) return
+            setDone(m)
+            void afterChange()
+            setShowChanges(true) // R-03: the result is reviewed in Changes
           }}
         />
       )}

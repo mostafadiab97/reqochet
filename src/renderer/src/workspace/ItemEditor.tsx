@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ItemDetails, LinkInfo } from '../../../shared/api'
 import type { FieldDef, FieldValue, Item, ItemIssue, Schema } from '../../../shared/domain'
 import { errorMessage } from '../lib/hooks'
-import { renderItemText } from '../lib/markdown'
+import { RichTextEditor, type RichTextHandle } from '../rich/RichTextEditor'
 import { ImpactView } from './ImpactView'
 import { focusUsesArrows, workspaceHasKeyboard } from '../lib/shortcuts'
 import { fieldLabel, isHeading, optionLabel, typeLabel, typeName } from '../lib/schema'
@@ -66,6 +66,18 @@ export function ItemEditor(props: {
     if (target.kind === 'item' && target.tab === 'impact') setTab('impact')
   }
   const [removeIncoming, setRemoveIncoming] = useState(true)
+  // 1.1.0 (R-05): deleting an item asks about its pictures (requirements/attachments/<ID>/)
+  const [pictures, setPictures] = useState<string[]>([])
+  const [removePictures, setRemovePictures] = useState(true)
+  const pictureOwner = confirmDelete ? (form?.id ?? null) : null
+  useEffect(() => {
+    if (!pictureOwner) return
+    let live = true
+    void window.reqochet.itemPictures(pictureOwner).then((p) => live && setPictures(p), () => undefined)
+    return () => {
+      live = false
+    }
+  }, [pictureOwner])
   /** Links from other items to review after a save changed the type, title or text. */
   const [review, setReview] = useState<{ incoming: LinkInfo[]; before: Item; after: Item } | null>(null)
   const rootRef = useRef<HTMLElement>(null)
@@ -111,28 +123,9 @@ export function ItemEditor(props: {
   }, [target])
 
   const dirty = form !== null && (isNew || !same(form, base))
-  // the Text field: formatted while the saved text is shown and nobody is typing in it
-  const [editingText, setEditingText] = useState(false)
-  const caretAt = useRef<number | null>(null)
-  // 0.28.0 writing help: sentence patterns to insert, and hints about the wording (never blocking)
-  const textRef = useRef<HTMLTextAreaElement>(null)
-  const lastCaret = useRef<number | null>(null)
-  const insertPattern = (pattern: string): void => {
-    if (!form) return
-    // where the caret last was in the text box (kept on every move, so the keyboard and the mouse both work — U-2)
-    const at = Math.min(lastCaret.current ?? form.text.length, form.text.length)
-    const before = form.text.slice(0, at)
-    const glue = before && !before.endsWith('\n') ? '\n' : ''
-    const text = `${before}${glue}${pattern}${form.text.slice(at)}`
-    caretAt.current = before.length + glue.length + pattern.length
-    set({ text })
-    setEditingText(true)
-  }
-  const textPreview = form !== null && base !== null && !editingText && form.text.trim() !== '' && form.text === base.text
-  // formatted once per text, not on every keystroke in another field
-  const previewText = textPreview ? form.text : ''
-  // the same cap as the table: a huge text is shown plain past it instead of freezing the editor
-  const previewHtml = useMemo(() => (previewText ? renderItemText(previewText, 200_000) : ''), [previewText])
+  // 1.1.0 (3a): the Text editor; the writing patterns are inserted at its caret
+  const textEditor = useRef<RichTextHandle>(null)
+  const insertPattern = (pattern: string): void => textEditor.current?.insertText(pattern)
   const dirtyRef = useRef(dirty)
   useEffect(() => {
     dirtyRef.current = dirty
@@ -257,6 +250,8 @@ export function ItemEditor(props: {
   const remove = async (): Promise<void> => {
     if (!details) return
     const r = await window.reqochet.deleteItem(form.id, details.revision, { removeIncomingLinks: removeIncoming && details.incoming.length > 0 })
+    // a picture that cannot be removed stays as an "other file" in Changes, where it can be discarded
+    if (r.ok && removePictures && pictures.length > 0) await window.reqochet.deletePictures(form.id).catch(() => 0)
     if (r.ok) props.onDeleted()
     else setStatus({ kind: 'error', message: r.message })
   }
@@ -371,79 +366,19 @@ export function ItemEditor(props: {
             </select>
           </div>
         )}
-        {/* saved text is shown formatted; a click (or Enter) on it, or "Edit", opens the plain text */}
-        {textPreview ? (
-          <div className="field">
-            <span className="field__label field__label--row">
-              {T.editor.text}
-              <button
-                type="button"
-                className="link-btn"
-                onClick={() => {
-                  caretAt.current = form.text.length
-                  setEditingText(true)
-                }}
-              >
-                {T.editor.editText}
-              </button>
-            </span>
-            <div
-              className="input text-preview markdown"
-              role="button"
-              tabIndex={0}
-              // the spoken name is the text itself (what is shown); the tooltip tells what a click does (1.0.2, axe)
-              title={T.editor.editTextTooltip}
-              onClick={(e) => {
-                // a click on a link (or on bold text inside one) opens the link, not the text box
-                if (e.target instanceof Element && e.target.closest('a')) return
-                // the cursor goes where the user clicked (0.16.3 step 2), or to the end
-                caretAt.current = caretFromClick(e.clientX, e.clientY, form.text)
-                setEditingText(true)
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && e.target === e.currentTarget) {
-                  e.preventDefault()
-                  caretAt.current = form.text.length
-                  setEditingText(true)
-                }
-              }}
-              dangerouslySetInnerHTML={{ __html: previewHtml }}
-            />
-          </div>
-        ) : (
-          <div className="field">
-            {/* the label names only the text box; the button sits beside it */}
-            <span className="field__label--row">
-              <label className="field__label" htmlFor="editor-text">
-                {T.editor.text}
-              </label>
-              {form.text.trim() !== '' && base !== null && form.text === base.text && (
-                <button type="button" className="link-btn" onMouseDown={(e) => e.preventDefault()} onClick={() => setEditingText(false)}>
-                  {T.editor.previewText}
-                </button>
-              )}
-            </span>
-            <textarea
-              ref={textRef}
-              spellCheck
-              onSelect={(e) => (lastCaret.current = e.currentTarget.selectionStart)}
-              id="editor-text"
-              dir="auto"
-              className="input textarea"
-              value={form.text}
-              autoFocus={editingText}
-              onFocus={(e) => {
-                const at = caretAt.current
-                caretAt.current = null
-                if (at !== null) e.currentTarget.setSelectionRange(at, at)
-              }}
-              onChange={(e) => set({ text: e.target.value })}
-              onBlur={() => setEditingText(false)}
-              placeholder={T.editor.textPlaceholder}
-              rows={8}
-            />
-          </div>
-        )}
+        {/* 1.1.0 (3a): formatted editing with a Source switch; the stored text changes only where it is edited */}
+        <RichTextEditor
+          key={form.id}
+          ref={textEditor}
+          value={form.text}
+          onChange={(text) => set({ text })}
+          readOnly={props.readOnly}
+          label={T.editor.text}
+          placeholder={T.editor.textPlaceholder}
+          onOpenItem={props.onOpen}
+          itemId={form.id}
+          onProblem={(message) => setStatus({ kind: 'error', message })}
+        />
 
         {!props.readOnly && <WritingHints hints={writingHints(form.text, schema, !isHeading(schema, form.type))} />}
 
@@ -504,6 +439,12 @@ export function ItemEditor(props: {
                 <label className="check">
                   <input type="checkbox" checked={removeIncoming} onChange={(e) => setRemoveIncoming(e.target.checked)} />
                   {T.editor.removeIncoming(details?.incoming.length ?? 0)}
+                </label>
+              )}
+              {pictures.length > 0 && (
+                <label className="check">
+                  <input type="checkbox" checked={removePictures} onChange={(e) => setRemovePictures(e.target.checked)} />
+                  {T.richText.deletePictures(pictures.length)}
                 </label>
               )}
             </span>
@@ -647,20 +588,6 @@ function ListInput({ value, onChange }: { value: string; onChange: (v: string[])
       }}
     />
   )
-}
-
-/**
- * Where in the Markdown source a click on the formatted preview landed: the clicked word's text is looked up in the
- * source (formatting marks differ, the words do not); not found → the end of the text.
- */
-function caretFromClick(x: number, y: number, source: string): number {
-  const doc = document as Document & { caretRangeFromPoint?: (x: number, y: number) => Range | null }
-  const range = doc.caretRangeFromPoint?.(x, y)
-  const node = range?.startContainer
-  if (!range || !node || node.nodeType !== Node.TEXT_NODE) return source.length
-  const text = node.textContent ?? ''
-  const at = source.indexOf(text)
-  return at < 0 || source.indexOf(text, at + 1) >= 0 ? source.length : at + range.startOffset
 }
 
 /** The writing hints under the text (0.28.0): yellow, polite, never blocking. */

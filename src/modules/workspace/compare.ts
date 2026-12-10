@@ -26,6 +26,8 @@ interface Session {
 
 // an item file: requirements/<document>/<ID>.md or a loose requirements/<ID>.md — never a hidden folder
 const ITEM_FILE = /(?:^|\/)requirements\/(?:(?!\.)[^/]+\/)?(?!README\.md$)([^/]+)\.md$/i
+/** A picture of an item (1.1.0): requirements/attachments/<ID>/<file>. */
+const PICTURE_FILE = /(?:^|\/)requirements\/attachments\/([^/]+)\/[^/]+$/
 const reqPath = (repo: RequirementsRepo): string => relative(repo.root, repo.folder).split('\\').join('/') || '.'
 
 /** A pull or a merge of a remote branch in the reflog: "pull: Fast-forward", "merge origin/main: Merge made by …". */
@@ -148,6 +150,7 @@ export function createCompare(git: GitAdapter) {
       // Pair versions by item ID (a file renamed by hand keeps its ID)
       const pairs = new Map<string, { before: Side; after: Side; paths: Set<string> }>()
       const otherFiles: string[] = []
+      const pictures = new Map<string, string[]>()
       const reviewedOnly: string[] = []
       let schema: SchemaChange | null = null
       let schemaBefore: string | null = null
@@ -164,6 +167,14 @@ export function createCompare(git: GitAdapter) {
           if (b !== null) schemaBefore = b
           if (a !== null) schemaAfter = a
           schemaSeen = true
+          continue
+        }
+        // 1.1.0 (R-05): an item's pictures go with the item (staged, committed and discarded with it)
+        const picture = PICTURE_FILE.exec(c.path) ?? PICTURE_FILE.exec(oldPath)
+        if (picture) {
+          const list = pictures.get(picture[1]!) ?? []
+          list.push(...new Set([oldPath, c.path]))
+          pictures.set(picture[1]!, list)
           continue
         }
         if (!ITEM_FILE.test(c.path) && !ITEM_FILE.test(oldPath)) {
@@ -249,6 +260,15 @@ export function createCompare(git: GitAdapter) {
         for (const l of diff.linksAdded) links.push({ source: id, type: l.type, target: l.target, change: 'added' })
         for (const l of diff.linksRemoved) links.push({ source: id, type: l.type, target: l.target, change: 'removed' })
       }
+      // pictures join their item's entry; a picture whose item has no change of its own is listed as another file
+      for (const e of entries) {
+        const list = pictures.get(e.id)
+        if (list) {
+          e.paths = [...new Set([...e.paths, ...list])]
+          pictures.delete(e.id)
+        }
+      }
+      for (const list of pictures.values()) otherFiles.push(...list)
       // Outline numbers on both sides ("1.2 → 3.5.1"). The newer side comes from the index
       // when it is the working folder; a commit's tree is read through one ls-tree and one cat-file process.
       // The older side is read only when something moved, appeared or disappeared — otherwise it is the same.
