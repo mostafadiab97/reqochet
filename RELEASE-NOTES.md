@@ -1,5 +1,13 @@
 # Release notes
 
+## 1.0.6
+
+A staging list in the Changes view, like VS Code: + / − beside each item, Stage all / Unstage all, and Commit takes only
+what is staged (staging is Git's own, so it matches the command line). With nothing staged it asks first. A warning when
+a staged item links to a new item that is not staged. Discard only for what is not staged. The branch, Pull (now an
+icon) and Push (only when something is not pushed) sit at the top of the list; Undo commit while the last commit is not
+pushed. Items in the compare view fold to their header (Collapse all / Expand all). Smaller controls (28 px).
+
 ## 1.0.5
 
 Long exports show a progress window with Cancel and never freeze the window; a PDF of 10,000 items takes about 13 s

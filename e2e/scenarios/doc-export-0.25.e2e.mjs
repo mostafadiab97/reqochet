@@ -84,7 +84,12 @@ await scenario('E2E document export', async (ctx) => {
   await exp.getByRole('button', { name: 'Export…' }).click()
   const progress = win.getByRole('dialog', { name: 'Exporting' })
   await progress.waitFor({ timeout: 10_000 })
-  check(/Printing part \d+ of \d+/.test(await progress.textContent()), 'the progress window says which part is printing')
+  // the window shows the earlier steps first (collect, choose) — wait for the printing step, as a user would see it
+  const printing = await progress.getByText(/Printing part \d+ of \d+/).waitFor({ timeout: 10_000 }).then(
+    () => true,
+    () => false
+  )
+  check(printing, 'the progress window says which part is printing')
   await t.shot('export-progress')
   await progress.getByRole('button', { name: 'Cancel' }).click()
   // the owner's 1.0.5 test: the clean-up after Cancel took 5.7 s — the window says "Cancelling…" meanwhile
