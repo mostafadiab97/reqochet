@@ -58,6 +58,13 @@ export function ItemEditor(props: {
   const [issues, setIssues] = useState<ItemIssue[]>([])
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [tab, setTab] = useState<'details' | 'history' | 'impact'>(target.kind === 'item' && target.tab === 'impact' ? 'impact' : 'details')
+  // 1.0.6 (the owner's report): "Show them" / Impact for the item that is already open switches to the tab too — the
+  // first value above is used only when the editor is made
+  const [askedTarget, setAskedTarget] = useState(target)
+  if (askedTarget !== target) {
+    setAskedTarget(target)
+    if (target.kind === 'item' && target.tab === 'impact') setTab('impact')
+  }
   const [removeIncoming, setRemoveIncoming] = useState(true)
   /** Links from other items to review after a save changed the type, title or text. */
   const [review, setReview] = useState<{ incoming: LinkInfo[]; before: Item; after: Item } | null>(null)

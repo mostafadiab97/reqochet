@@ -37,7 +37,7 @@ Added by the visual polish (12 Nov 2026): `borderStrong` (the edge of buttons an
 lines only), `successBg` / `warningBg` / `dangerBg` / `infoBg` (backgrounds of notes and bars), `fontSizeMedium` (16 px:
 dialog and panel titles), `fontWeightMedium` (requirement titles), `fontSizeBaseArabic` / `fontSizeSmallArabic` (the
 text sizes while the window is in Arabic), `controlHeight` / `controlHeightSmall` (the height of buttons, fields and
-lists), `shadowPopover` / `shadowDialog` (offset and blur of the shadows; their colour is mixed from `text`), and the
+lists; 1.0.6: 28 px / 24 px, the owner's "less chubby" — icon buttons take them too), `shadowPopover` / `shadowDialog` (offset and blur of the shadows; their colour is mixed from `text`), and the
 spacing step `xxl` (the scale is now 4, 8, 12, 16, 24, 32).
 
 Ember's headings (13 Nov 2026): `fontFamilyHeadingEmber` names the typeface of titles and headings while the Ember look

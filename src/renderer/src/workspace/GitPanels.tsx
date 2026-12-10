@@ -131,6 +131,10 @@ export function GitBar(props: {
             onDelete={props.onDeleteBranch}
           />
         )}
+        {/* 1.0.6 (the owner): while the Changes view is open the branch and Pull sit at the top of its list (with Push,
+            shown there only when something is not pushed); closed: branch and Pull here, no Push */}
+        {!props.changesOpen && (
+          <>
         <button
           type="button"
           className={branches ? 'btn btn--small btn--active gitbar__branch' : 'btn btn--small gitbar__branch'}
@@ -150,31 +154,22 @@ export function GitBar(props: {
         {/* order (10 Nov 2026, 0.20.0 test 5): Pull, Push, Changes, Versions, Traceability */}
         {state.hasRemote && (
           <>
+        {/* 1.0.6 (the owner): Pull is the two-arrows icon; a count when there is something to get */}
         <button
           type="button"
-          className={state.behind > 0 ? 'btn btn--accent' : 'btn'}
+          className={state.behind > 0 ? 'icon-btn gitbar__pull gitbar__pull--behind' : 'icon-btn gitbar__pull'}
           disabled={busy !== null || blockedReason !== null || !state.hasRemote}
           title={blockedReason ?? T.git.pullTooltip}
           onClick={() => props.onRun('pull')}
         >
-          {T.git.pullN(state.behind)}
-        </button>
-        <button
-          type="button"
-          className={state.ahead > 0 || (state.pendingBaselines ?? 0) > 0 ? 'btn btn--accent' : 'btn'}
-          disabled={busy !== null || !state.hasRemote}
-          title={(state.pendingBaselines ?? 0) > 0 ? `${T.git.pushTooltip}\n${T.baselines.pendingTooltip}` : T.git.pushTooltip}
-          onClick={() => props.onRun('push')}
-        >
-          {state.ahead === 0 && (state.pendingBaselines ?? 0) > 0 ? T.git.pushBaselines(state.pendingBaselines ?? 0) : T.git.push(state.ahead)}
+          <Icon name="refresh" />
+          {/* the name is "Pull" (+ the count shown beside the icon), so the visible count is part of it */}
+          <span className="sr-only">{T.git.pullN(0)}</span>
+          {state.behind > 0 && <span className="staging__count">{state.behind}</span>}
         </button>
           </>
         )}
-        {/* the counts live on Pull and Push; only "not pushed yet" stays here */}
-        {state.hasRemote && !state.upstream && (
-          <span className="gitbar__sync" title={T.git.syncTooltip}>
-            {T.git.notPushed}
-          </span>
+          </>
         )}
         {/* no remote yet: one "Publish to GitHub…" button instead of a disabled Pull / Push and "no remote" */}
         {!state.hasRemote && publishing === null && (
@@ -288,10 +283,22 @@ export function GitBar(props: {
 
 /**
  * Commit tools at the top of the Changes view (uncommitted changes; 1.0.3: no side panel any more): the commit message and Commit, the name /
- * e-mail form when Git does not know the user yet, and Undo last commit while it is not pushed.
+ * e-mail form when Git does not know the user yet. (Undo commit moved to the Changes view's list in 1.0.6.)
  * The changed items themselves are listed in the middle area (ChangesView).
  */
-export function CommitTools(props: { state: GitState; blockedReason: string | null; onResult: (r: GitResult) => void; /** "Commit and push" (UX-18): push the way the Git bar does. */ onPush?: () => void; /** A short note on the same line as the author (1.0.3: what gets committed). */ note?: string }) {
+export function CommitTools(props: {
+  state: GitState
+  blockedReason: string | null
+  onResult: (r: GitResult) => void
+  /** "Commit and push" (UX-18): push the way the Git bar does. */
+  onPush?: () => void
+  /** A short note on the same line as the author (1.0.3: what gets committed). */
+  note?: string
+  /** 1.0.6: commit only what is staged (the staging list) */
+  staged?: boolean
+  /** 1.0.6: the items that go into this commit (shown in the window) */
+  going?: string[]
+}) {
   const { state, blockedReason } = props
   // 1.0.3 (the owner, 3 Dec 2026): a one-line summary beside the Commit button, details only when wanted — the commit
   // message is "summary", a blank line, then the details (Git's usual form)
@@ -303,7 +310,6 @@ export function CommitTools(props: { state: GitState; blockedReason: string | nu
     setDetails('')
   }
   const [busy, setBusy] = useState(false)
-  const [confirm, setConfirm] = useState<string | null>(null)
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -327,6 +333,8 @@ export function CommitTools(props: { state: GitState; blockedReason: string | nu
   }
 
   const locked = busy || blockedReason !== null || !state.available || state.mergeInProgress
+  // files that go in: the staged ones (1.0.6), else every change
+  const count = props.staged ? state.changes.filter((c) => c.staged).length : state.changes.length
 
   return (
     <div className="commit-tools">
@@ -367,7 +375,7 @@ export function CommitTools(props: { state: GitState; blockedReason: string | nu
               className="changes__commit"
               onSubmit={(e) => {
                 e.preventDefault()
-                void run(() => window.reqochet.commit(message), (r) => r.ok && setMessage(''))
+                void run(() => window.reqochet.commit(message, props.staged === true), (r) => r.ok && setMessage(''))
               }}
             >
               <label className="field">
@@ -406,10 +414,24 @@ export function CommitTools(props: { state: GitState; blockedReason: string | nu
                   {T.changesPanel.changeIdentity}
                 </button>
               </p>
+              {/* 1.0.6: which items go in */}
+              {props.going && props.going.length > 0 && (
+                <div className="changes__going">
+                  <span className="muted-inline">{T.staging.goingIn(props.going.length)}</span>
+                  <ul tabIndex={0} aria-label={T.staging.goingIn(props.going.length)}>
+                    {props.going.slice(0, 8).map((g, i) => (
+                      <li key={`${i}:${g}`} dir="auto">
+                        {g}
+                      </li>
+                    ))}
+                    {props.going.length > 8 && <li className="muted-inline">{T.staging.andMore(props.going.length - 8)}</li>}
+                  </ul>
+                </div>
+              )}
               {props.note && <p className="muted-inline changes__commit-note">{props.note}</p>}
               <span className="actions">
                 <button type="submit" className="btn btn--primary" disabled={locked || !summary.trim()} aria-describedby={summary.trim() ? undefined : 'commit-why'} title={blockedReason ?? (summary.trim() ? undefined : T.changesPanel.messageFirst)}>
-                  {busy ? T.changesPanel.committing : T.changesPanel.commit(state.changes.length)}
+                  {busy ? T.changesPanel.committing : T.changesPanel.commit(count)}
                 </button>
                 {props.onPush && state.hasRemote && (
                   <button
@@ -420,14 +442,14 @@ export function CommitTools(props: { state: GitState; blockedReason: string | nu
                     title={blockedReason ?? (summary.trim() ? undefined : T.changesPanel.messageFirst)}
                     onClick={() => {
                       const push = props.onPush
-                      void run(() => window.reqochet.commit(message), (r) => {
+                      void run(() => window.reqochet.commit(message, props.staged === true), (r) => {
                         if (!r.ok) return
                         setMessage('')
                         push?.()
                       })
                     }}
                   >
-                    {T.changesPanel.commitAndPush(state.changes.length)}
+                    {T.changesPanel.commitAndPush(count)}
                   </button>
                 )}
               </span>
@@ -441,25 +463,7 @@ export function CommitTools(props: { state: GitState; blockedReason: string | nu
             </form>
           )
         )}
-        {state.canUndoCommit && state.lastCommitMessage && (
-          <div className="changes__undo">
-            {confirm === '#undo' ? (
-              <span className="actions">
-                <span>{T.changesPanel.undoAsk(state.lastCommitMessage)}</span>
-                <button type="button" className="btn btn--small" disabled={locked} onClick={() => void run(() => window.reqochet.undoLastCommit(), () => setConfirm(null))}>
-                  {T.changesPanel.undoCommit}
-                </button>
-                <button type="button" className="btn btn--small" onClick={() => setConfirm(null)}>
-                  {T.changesPanel.keep}
-                </button>
-              </span>
-            ) : (
-              <button type="button" className="link-btn" disabled={locked} onClick={() => setConfirm('#undo')} title={T.changesPanel.undoTooltip}>
-                {T.changesPanel.undoLast(state.lastCommitMessage)}
-              </button>
-            )}
-          </div>
-        )}
+        {/* 1.0.6 (UI/UX review UX-7): Undo commit lives under the Commit button in the Changes view, not here */}
         {error && (
           <p className="notice notice--error" role="alert">
             {error}

@@ -1,6 +1,6 @@
 // 0.12.0 (M8) in the window: the branch panel — create a branch, switch back, compare a branch like a pull request,
 // pull it into main, and the question about uncommitted changes when switching.
-import { editText, gitIn, gitRepo, launch, scenario, newItem } from '../harness.mjs'
+import { editText, gitIn, gitRepo, launch, scenario, newItem, openCommitWindow, pushNow, closeChangesView } from '../harness.mjs'
 
 await scenario('E2E branches', async (ctx) => {
   const { repo } = gitRepo('branches')
@@ -21,15 +21,16 @@ await scenario('E2E branches', async (ctx) => {
   const commitPanel = win.getByRole('dialog', { name: 'Commit', exact: true })
   const commit = async (message) => {
     if (!(await changesView.isVisible())) await gitbar.getByRole('button', { name: /^Changes/ }).click()
-    if (!(await commitPanel.isVisible())) await changesView.getByRole('button', { name: 'Commit…' }).click()
+    await openCommitWindow(win)
     await commitPanel.getByLabel('Commit message').fill(message)
     await commitPanel.getByRole('button', { name: /^Commit \d+ files?$/ }).click()
     await gitbar.locator('.gitbar__notice', { hasText: 'Committed' }).waitFor()
     await changesView.getByRole('button', { name: 'Close changes' }).click()
   }
   await commit('First item')
-  await gitbar.getByRole('button', { name: /^Push/ }).click()
+  await pushNow(win)
   await gitbar.locator('.gitbar__notice', { hasText: 'Pushed' }).waitFor()
+  await closeChangesView(win)
   const row = (text) => win.locator('.table__row[data-id]').filter({ hasText: text })
 
   console.log('Create a branch and work on it')

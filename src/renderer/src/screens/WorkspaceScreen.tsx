@@ -371,9 +371,9 @@ export function WorkspaceScreen({
     }
     await afterChange()
   }
-  const discardPaths = async (paths: string[]): Promise<void> => {
+  const discardPaths = async (paths: string[], keepStaged?: boolean): Promise<void> => {
     try {
-      const r = await window.reqochet.discardChanges(paths)
+      const r = await window.reqochet.discardChanges(paths, keepStaged === true)
       if (!r.ok) changes.setError(r.message)
       git.onPanelResult(r)
     } catch (e) {

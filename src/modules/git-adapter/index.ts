@@ -13,6 +13,8 @@ export interface FileChange {
   from?: string
   /** Already in Git's index (staged). */
   staged: boolean
+  /** Changed in the working folder beyond what is staged (1.0.6; new untracked files too). */
+  unstaged?: boolean
 }
 
 export interface GitStatus {
@@ -94,6 +96,15 @@ export interface GitAdapter {
   identity(root: string): Promise<{ name: string | null; email: string | null }>
   /** Commits every change under `pathspec` and nothing else. Returns the new commit's hash. */
   commit(root: string, pathspec: string, message: string): Promise<string>
+  /**
+   * 1.0.6 (staging): commits only what is staged under `pathspec` — files staged outside it stay staged and are not
+   * committed. Returns the new commit's hash.
+   */
+  commitStaged(root: string, pathspec: string, message: string): Promise<string>
+  /** 1.0.6: stages these paths as they are on disk (new, changed, deleted). */
+  stage(root: string, paths: string[]): Promise<void>
+  /** 1.0.6: puts the working copy of these paths back to what is staged (the staged version stays). */
+  restoreWorktree(root: string, paths: string[]): Promise<void>
   /** Commits exactly these files (paths from the repository top), nothing else that may be staged or changed. */
   /** Commits only these paths (other staged changes stay staged). `alreadyStaged`: skip `git add` (after `move`). */
   commitFiles(root: string, paths: string[], message: string, alreadyStaged?: boolean): Promise<string>

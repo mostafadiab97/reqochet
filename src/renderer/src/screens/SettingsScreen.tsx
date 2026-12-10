@@ -5,6 +5,7 @@ import { DiagnosticsCard } from '../components/DiagnosticsCard'
 import { ThemeEditor } from '../components/ThemeEditor'
 import { EnvironmentCard } from '../components/EnvironmentCard'
 import { FeaturesCard } from '../components/FeaturesCard'
+import { CommittingCard } from '../components/CommittingCard'
 import { ProblemReportCard } from '../components/ProblemReportCard'
 import { ReleaseSelfTestCard } from '../components/ReleaseSelfTestCard'
 import { SelfTestCard } from '../components/SelfTestCard'
@@ -130,6 +131,7 @@ export function SettingsScreen(props: {
               <VersionsCard appInfo={props.appInfo} update={props.update} />
               {/* Features joins Environment and versions */}
               <FeaturesCard />
+              <CommittingCard />
             </>
           )}
           {view.kind === 'settings' && view.page === 'appearance' && (

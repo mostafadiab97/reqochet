@@ -208,3 +208,36 @@ export async function waitPickDocument(win, label, timeout = 15_000) {
     await win.waitForTimeout(300)
   }
 }
+
+/**
+ * 1.0.6 (staging list): opens the commit window from the top of the Changes view's list ("Commit…" or "Commit N
+ * staged…"). With nothing staged the app asks "Commit all changes?" — answered with Commit all. The view must be open.
+ */
+export async function openCommitWindow(win) {
+  const view = win.getByRole('region', { name: 'Changes', exact: true })
+  const panel = win.getByRole('dialog', { name: 'Commit', exact: true })
+  if (await panel.isVisible()) return panel
+  await view.locator('.staging__commit').click()
+  const ask = win.getByRole('alertdialog', { name: 'Commit all changes?' })
+  await panel.or(ask).first().waitFor()
+  if (await ask.isVisible()) await ask.getByRole('button', { name: /^Commit (all|it)/ }).click()
+  await panel.getByLabel('Commit message').waitFor()
+  return panel
+}
+
+/**
+ * 1.0.6: Push sits at the top of the Changes view's list (only when something is not pushed). The view stays open: a
+ * click elsewhere would cancel a "Pull first?" question — close it with closeChangesView after the push.
+ */
+export async function pushNow(win) {
+  const gitbar = win.getByRole('region', { name: 'Git' })
+  const view = win.getByRole('region', { name: 'Changes', exact: true })
+  if (!(await view.isVisible())) await gitbar.getByRole('button', { name: /^Changes/ }).click()
+  await view.getByRole('button', { name: /^Push/ }).click()
+}
+
+/** Closes the Changes view if it is open (the top bar's branch and Pull come back). */
+export async function closeChangesView(win) {
+  const view = win.getByRole('region', { name: 'Changes', exact: true })
+  if (await view.isVisible()) await view.getByRole('button', { name: 'Close changes' }).click()
+}

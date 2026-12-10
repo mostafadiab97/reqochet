@@ -74,18 +74,20 @@ const firstLine = (t: string): string =>
 export function createGitOps(deps: GitOpsDeps) {
   const { git, log } = deps
 
-  const toChange = (s: GitSession, c: Pick<FileChange, 'path' | 'kind'>): ItemChange => {
+  const toChange = (s: GitSession, c: Pick<FileChange, 'path' | 'kind'> & Partial<Pick<FileChange, 'staged' | 'unstaged'>>): ItemChange => {
     const id = ID_FROM_PATH.exec(c.path)?.[1]
     const indexed = id ? s.index.get(id) : undefined
+    // 1.0.6: staged / not staged, as Git's index says (only for files from `git status`)
+    const flags = c.staged !== undefined ? { staged: c.staged, unstaged: c.unstaged ?? !c.staged } : {}
     if (id) {
       const title = indexed?.title
-      return { path: c.path, kind: c.kind, id, ...(title !== undefined ? { title } : {}), label: title !== undefined ? `${id} ${title}` : id }
+      return { path: c.path, kind: c.kind, id, ...(title !== undefined ? { title } : {}), label: title !== undefined ? `${id} ${title}` : id, ...flags }
     }
     const name = c.path.split('/').pop() ?? c.path
     const base = reqPath(s.repo)
     const inFolder = base !== '.' && c.path.startsWith(`${base}/`) ? c.path.slice(base.length + 1) : c.path
     const label = name === 'schema.yaml' ? T.gitMsg.schemaLabel : name.startsWith('.git') ? T.gitMsg.folderSetup(inFolder) : inFolder
-    return { path: c.path, kind: c.kind, label }
+    return { path: c.path, kind: c.kind, label, ...flags }
   }
 
   // Things that rarely change are asked once and kept until `invalidate()` (window focus, identity saved):
@@ -216,18 +218,20 @@ export function createGitOps(deps: GitOpsDeps) {
     /** Shared with merging.ts (pull, branches). */
     internal: { precheck, fail, done, toChange, remoteBranch },
 
-    async commit(s: GitSession, message: string): Promise<GitResult> {
+    async commit(s: GitSession, message: string, onlyStaged = false): Promise<GitResult> {
       const blocked = await precheck(s)
       if (blocked) return blocked
       const st = await state(s)
       const text = message.trim()
       if (!text) return fail(s, T.gitMsg.needMessage)
-      if (st.changes.length === 0) return fail(s, T.gitMsg.nothingToCommit, undefined, true)
+      // a save in progress (`.tmp`) is never committed, so it does not count (CR106-11)
+      const going = onlyStaged ? st.changes.filter((c) => c.staged && !c.path.endsWith('.tmp')) : st.changes
+      if (going.length === 0) return fail(s, onlyStaged ? T.gitMsg.nothingStaged : T.gitMsg.nothingToCommit, undefined, true)
       if (!st.identity.name || !st.identity.email) return fail(s, T.gitMsg.needIdentity)
       try {
-        const hash = await git.commit(s.repo.root, reqPath(s.repo), text)
-        log.info(`Committed ${st.changes.length} change(s) as ${hash.slice(0, 7)}`)
-        return done(s, T.gitMsg.committed(st.changes.length))
+        const hash = onlyStaged ? await git.commitStaged(s.repo.root, reqPath(s.repo), text) : await git.commit(s.repo.root, reqPath(s.repo), text)
+        log.info(`Committed ${going.length} change(s)${onlyStaged ? ' (staged)' : ''} as ${hash.slice(0, 7)}`)
+        return done(s, T.gitMsg.committed(going.length))
       } catch (e) {
         log.error('Commit failed', e)
         return fail(s, explainGitError(e))
@@ -283,10 +287,54 @@ export function createGitOps(deps: GitOpsDeps) {
       }
     },
 
-    async discard(s: GitSession, paths: string[]): Promise<GitResult> {
+    /** 1.0.6: stages (stage = true) or unstages files from the changes list. */
+    async stageFiles(s: GitSession, paths: string[], stage: boolean): Promise<GitResult> {
       const blocked = await precheck(s)
       if (blocked) return blocked
       const st = await state(s)
+      const allowed = new Set(st.changes.map((c) => c.path))
+      const picked = paths.filter((p) => allowed.has(p))
+      // a staged rename lists only its new path: unstaging takes its old path with it (staging must not: the old path
+      // is gone from disk and from the index, and `git add` would stop on it — CR106-01)
+      const fromOf = stage ? new Map<string, string>() : new Map((await git.status(s.repo.root, reqPath(s.repo))).changes.filter((c) => c.kind === 'renamed' && c.from).map((c) => [c.path, c.from as string]))
+      const wanted = [...new Set([...picked, ...picked.flatMap((p) => (fromOf.has(p) ? [fromOf.get(p) as string] : []))])]
+      if (wanted.length === 0) return done(s, '')
+      try {
+        if (stage) await git.stage(s.repo.root, wanted)
+        else await git.unstage(s.repo.root, wanted)
+        invalidate()
+        return done(s, '')
+      } catch (e) {
+        log.error(stage ? 'Stage failed' : 'Unstage failed', e)
+        return fail(s, explainGitError(e))
+      }
+    },
+
+    async discard(s: GitSession, paths: string[], keepStaged = false): Promise<GitResult> {
+      const blocked = await precheck(s)
+      if (blocked) return blocked
+      const st = await state(s)
+      let keptBack = 0
+      if (keepStaged) {
+        // 1.0.6: only what is not staged — a file with a staged version goes back to it; staged-only files stay
+        const byPath = new Map(st.changes.map((c) => [c.path, c]))
+        const back = paths.filter((p) => byPath.get(p)?.staged && byPath.get(p)?.unstaged)
+        paths = paths.filter((p) => byPath.get(p) && !byPath.get(p)?.staged)
+        if (back.length > 0) {
+          try {
+            await git.restoreWorktree(s.repo.root, back)
+            if (paths.length === 0) {
+              await deps.resync()
+              log.info(`Discarded ${back.length} unstaged change(s), staged versions kept`)
+              return done(s, T.gitMsg.discarded(back.length))
+            }
+            keptBack = back.length
+          } catch (e) {
+            log.error('Discard failed', e)
+            return fail(s, explainGitError(e))
+          }
+        }
+      }
       const allowed = new Set(st.changes.map((c) => c.path))
       // also restore the old name of a renamed file (a staged rename lists only its new path)
       const picked = paths.filter((p) => allowed.has(p))
@@ -297,7 +345,7 @@ export function createGitOps(deps: GitOpsDeps) {
         await git.discard(s.repo.root, wanted)
         await deps.resync()
         log.info(`Discarded ${wanted.length} changes${wanted.length <= 20 ? `: ${wanted.join(', ')}` : ''}`)
-        return done(s, T.gitMsg.discarded(picked.length))
+        return done(s, T.gitMsg.discarded(picked.length + keptBack))
       } catch (e) {
         log.error('Discard failed', e)
         return fail(s, explainGitError(e))

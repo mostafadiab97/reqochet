@@ -4,7 +4,7 @@
 //   npm run build && npm run test:e2e            (screenshots go to e2e/out/)
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { editText, gitIn, gitRepo, launch, scenario, temp, more, outline, toggleText, newItem } from '../harness.mjs'
+import { editText, gitIn, gitRepo, launch, scenario, temp, more, outline, toggleText, newItem, openCommitWindow, pushNow } from '../harness.mjs'
 
 await scenario('E2E journey', async (ctx) => {
   const { repo, remote } = gitRepo('journey')
@@ -390,13 +390,13 @@ await scenario('E2E journey', async (ctx) => {
   console.log('M4 — commit, push, pull, history, conflicts, discard')
   const gitbar = win.getByRole('region', { name: 'Git' })
   check((await gitbar.locator('.gitbar__branch').textContent()).includes('main'), 'Git bar shows the branch')
-  check((await gitbar.textContent()).includes('not pushed yet'), '…and that it is not on the remote yet')
+  // 1.0.6 (the owner): Push lives in the Changes view's list, shown only when something is not pushed
+  check((await gitbar.getByRole('button', { name: /^Push/ }).count()) === 0, 'the top bar has no Push (it is in the Changes view)')
   const changesView = win.getByRole('region', { name: 'Changes', exact: true })
   // 1.0.4 (the owner): Commit… in the bar opens the commit panel beside the changes
   const changes = win.getByRole('dialog', { name: 'Commit', exact: true })
   const openCommit = async () => {
-    if (!(await changes.isVisible())) await changesView.getByRole('button', { name: 'Commit…' }).click()
-    await changes.getByLabel('Commit message').waitFor()
+    await openCommitWindow(win)
   }
   const openChanges = async () => {
     if (!(await changesView.isVisible())) await gitbar.getByRole('button', { name: /^Changes/ }).click()
@@ -409,9 +409,11 @@ await scenario('E2E journey', async (ctx) => {
   await openChanges()
   await changedRow('Verify accuracy at 25 °C').waitFor({ timeout: 5000 })
   check(true, 'Changes view shows current titles (incl. the outside edit), before the first commit too')
-  const changedCount = await changesView.locator('.compare__file').count()
+  const changedCount = await changesView.locator('button.compare__file').count()
   check(changedCount === 5, `Changes view lists the 5 new items (${changedCount})`)
   check((await changesView.locator('.chip--warn').count()) === 1, '…and that the schema changed')
+  check((await changesView.getByRole('button', { name: /^Push/ }).count()) === 1, '…and that it is not on the remote yet: Push is offered at the top of the list')
+  check((await gitbar.getByRole('button', { name: 'Pull' }).count()) === 0 && (await changesView.getByRole('button', { name: 'Pull' }).count()) === 1, 'while the Changes view is open, Pull sits in its list, not in the top bar')
   await shot('10-changes-view')
   await win.emulateMedia({ colorScheme: 'dark' })
   await shot('10-changes-view-dark')
@@ -428,9 +430,11 @@ await scenario('E2E journey', async (ctx) => {
   check(gitIn(repo, 'log', '--format=%an %s').trim() === 'Alice First requirements for the thermostat', 'commit made with the message and author')
   check(gitIn(repo, 'log', '-1', '--format=%b').trim() === 'Agreed in the kick-off meeting.', 'the details become the body of the commit message')
   check(gitIn(repo, 'status', '--porcelain', '--', 'requirements').trim() === '', 'nothing left uncommitted under requirements/')
-  await gitbar.getByRole('button', { name: /^Push/ }).click()
+  await pushNow(win)
   await gitbar.locator('.gitbar__notice', { hasText: 'Pushed' }).waitFor()
-  check((await gitbar.getByRole('button', { name: /^Push/ }).textContent()).trim() === 'Push' && (await gitbar.locator('.gitbar__sync').count()) === 0, 'pushed: nothing to push or pull')
+  await changesView.getByRole('button', { name: /^Push/ }).waitFor({ state: 'detached' })
+  check(true, 'pushed: the Push button goes away')
+  await closeChanges()
 
   // PC B (a colleague) clones, renames the test case and pushes
   const pcB = temp('pcb')
@@ -480,6 +484,25 @@ await scenario('E2E journey', async (ctx) => {
   await changes.getByLabel('Commit message').fill('Alice renames the need')
   await changes.getByRole('button', { name: /^Commit 1 file$/ }).click()
   await gitbar.locator('.gitbar__notice', { hasText: 'Committed' }).waitFor()
+  // 1.0.6 (the owner): "Undo commit" beside Commit while the last commit is not pushed; asks once; nothing is lost
+  const committedHead = gitIn(repo, 'rev-parse', 'HEAD')
+  const undoBtn = changesView.locator('.staging__hint').getByRole('button', { name: 'Undo commit' })
+  await undoBtn.waitFor()
+  await undoBtn.click()
+  const undoAsk = win.getByRole('dialog', { name: 'Undo commit' })
+  await undoAsk.waitFor()
+  check(/Alice renames the need/.test(await undoAsk.textContent()) && (await undoAsk.getByRole('button', { name: 'Keep' }).evaluate((el) => el === document.activeElement)), 'Undo commit asks once, names the commit, and starts on Keep')
+  await shot('undo-commit-ask')
+  await undoAsk.getByRole('button', { name: 'Undo commit' }).click()
+  await undoAsk.waitFor({ state: 'detached' })
+  check(gitIn(repo, 'rev-parse', 'HEAD') !== committedHead && gitIn(repo, 'status', '--porcelain', '--', 'requirements') !== '', 'the commit is taken back; its change is uncommitted again')
+  await undoBtn.waitFor({ state: 'detached' })
+  check(true, 'the button goes away when there is nothing to undo')
+  await openCommit()
+  await changes.getByLabel('Commit message').fill('Alice renames the need')
+  await changes.getByRole('button', { name: /^Commit 1 file$/ }).click()
+  for (let i = 0; i < 50 && gitIn(repo, 'status', '--porcelain', '--', 'requirements') !== ''; i++) await win.waitForTimeout(200)
+  check(gitIn(repo, 'status', '--porcelain', '--', 'requirements') === '', 'committed again after the undo')
   await closeChanges()
   const headBefore = gitIn(repo, 'rev-parse', 'HEAD')
   await gitbar.getByRole('button', { name: 'Pull' }).click()
@@ -493,7 +516,7 @@ await scenario('E2E journey', async (ctx) => {
   await shot('12-pull-decision')
   await decide.getByRole('button', { name: 'Cancel' }).click()
   check(gitIn(repo, 'rev-parse', 'HEAD') === headBefore, 'Cancel leaves everything as it was')
-  await gitbar.getByRole('button', { name: /^Push/ }).click()
+  await pushNow(win)
   // no automatic pulls: Push offers to pull first
   const offer = gitbar.getByRole('alertdialog', { name: 'Pull first?' })
   await offer.waitFor()
@@ -508,6 +531,7 @@ await scenario('E2E journey', async (ctx) => {
   await offer.getByRole('button', { name: 'Push without pulling' }).click()
   await gitbar.locator('.gitbar__notice--error', { hasText: 'Pull first' }).waitFor()
   check(true, 'push is refused with "Pull first", never forced')
+  await closeChanges()
   // decide: take Bob's title
   await gitbar.getByRole('button', { name: 'Pull' }).click()
   await decide.waitFor()
@@ -516,10 +540,11 @@ await scenario('E2E journey', async (ctx) => {
   await gitbar.locator('.gitbar__notice', { hasText: '1 decided by you' }).waitFor()
   await rowOf('Comfortable temperature (Bob)').waitFor()
   check(gitIn(repo, 'log', '-1', '--format=%s').trim() === 'Merge origin/main into main', 'the decision becomes a merge commit')
-  await gitbar.getByRole('button', { name: /^Push/ }).click()
+  await pushNow(win)
   await offer.getByRole('button', { name: 'Push without pulling' }).click()
   await gitbar.locator('.gitbar__notice', { hasText: 'Pushed' }).waitFor()
   check(true, 'after the decision, Bob’s title is used and the merge is pushed')
+  await closeChanges()
 
   // take back one part of an uncommitted edit, then discard the rest
   await rowOf('Display readability').click()
@@ -539,7 +564,8 @@ await scenario('E2E journey', async (ctx) => {
   await diff.getByRole('button', { name: 'Take back: Text' }).click()
   await diff.locator('.diff__text').waitFor({ state: 'detached' })
   check(!fileOf('Display readability').includes('A change we do not want') && fileOf('Display readability').includes('priority: Low'), '↶ on the text takes back only the text')
-  await changesView.getByRole('button', { name: 'Discard this item’s changes' }).click()
+  // 1.0.6: discarding a whole item is done beside it in the list (↶), with a confirmation
+  await changesView.getByRole('button', { name: 'Discard changes of Display readability' }).click()
   await changesView.getByRole('button', { name: 'Undo change' }).click()
   await gitbar.locator('.gitbar__notice', { hasText: 'Discarded' }).waitFor()
   check(fileOf('Display readability').includes('priority: High'), 'Discard restores the last committed version')
@@ -547,6 +573,20 @@ await scenario('E2E journey', async (ctx) => {
   await rowOf('Display readability').click()
   await win.waitForTimeout(400)
   check(!(await win.locator('.editor .text-preview').textContent()).includes('do not want'), '…and the editor shows it (formatted, UX-08)')
+  // 1.0.6 (the owner's report): the Impact button went; "Show them" in the suspect note opens the Impact tab, also for
+  // the item that is already open
+  await rowOf('Temperature accuracy').click()
+  await editText(win, 'The thermostat shall measure room temperature within ±0.25 °C.', 'Temperature accuracy')
+  await save()
+  await openChanges()
+  const accuracyCard = changesView.locator('.compare__card', { hasText: 'Temperature accuracy' })
+  await accuracyCard.getByRole('button', { name: 'Show them' }).click()
+  await win.locator('.editor').getByRole('tab', { name: 'Impact', selected: true }).waitFor()
+  check((await changesView.count()) === 0, '"Show them" closes the Changes view and opens the item on its Impact tab')
+  await win.locator('.editor').getByRole('tab', { name: 'Details' }).click()
+  gitIn(repo, 'checkout', '--', 'requirements')
+  await win.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await win.waitForTimeout(600)
 
   console.log('the Changes view: what the last pull brought in (offers to pull first), any two versions')
   gitIn(pcB, 'pull', '-q')
