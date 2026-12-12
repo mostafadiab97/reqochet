@@ -129,18 +129,22 @@ export async function scenario(name, body) {
 }
 
 /**
- * Types into the editor's Text field. Saved text is shown formatted; a click on it opens the plain
- * text box first. New or empty items show the box straight away.
+ * Types into the editor's Text field as Markdown (1.1.0: through the editor's Source switch, so a scenario's Markdown is
+ * stored as typed), then switches back to the formatted text.
  */
 export async function editText(win, text, title) {
   // after clicking a row: wait until the editor shows that item, not the one before
   if (title) await win.waitForFunction((t) => document.querySelector('input[placeholder="Short name of the requirement"]')?.value === t, title)
-  const preview = win.locator('.editor .text-preview')
-  // wait until the item has loaded (one of the two is shown) — checking at once raced on Windows CI
-  await win.locator('.editor .text-preview, .editor textarea.textarea').first().waitFor()
-  if (await preview.isVisible()) await preview.click()
+  await win.locator('.editor .rich').first().waitFor()
+  const source = win.locator('.editor .rich__source')
+  if ((await source.getAttribute('aria-pressed')) !== 'true') await source.click()
   await win.getByPlaceholder('The system shall…').fill(text)
+  await source.click()
+  await win.locator('.editor .rich__content').first().waitFor()
 }
+
+/** The formatted Text editor of the item editor (1.1.0). */
+export const textEditor = (win) => win.locator('.editor .rich__content')
 
 // ── 0.23.0: the bar above the table is menus now. Helpers so scenarios read as before.
 const PLACE = { after: 'Below the selected item', inside: 'Inside the selected item', end: 'At the end' }

@@ -1,7 +1,7 @@
 // 0.13.0 in the window: the English / العربية switch. The whole window flips to right-to-left,
 // texts from the window and from the core (Git messages) follow, an unsaved edit survives the switch, and the choice
 // is remembered at the next start.
-import { gitIn, gitRepo, launch, scenario, temp, newItem } from '../harness.mjs'
+import { editText, gitIn, gitRepo, launch, scenario, temp, newItem, textEditor } from '../harness.mjs'
 
 await scenario('E2E language', async (ctx) => {
   const { repo } = gitRepo('language')
@@ -17,7 +17,7 @@ await scenario('E2E language', async (ctx) => {
   await win.getByRole('button', { name: 'Save', exact: true }).click()
   await win.getByRole('button', { name: 'Saved ✓' }).waitFor()
   // an unsaved edit that must survive the switch
-  await win.getByPlaceholder('The system shall…').fill('Not saved yet.')
+  await editText(win, 'Not saved yet.')
 
   console.log('Switch to Arabic (Settings → Appearance, UX-13: not in the top bar while a repository is open)')
   check((await win.getByRole('combobox', { name: 'Language' }).count()) === 0, 'no language switch in the top bar while a repository is open')
@@ -27,7 +27,7 @@ await scenario('E2E language', async (ctx) => {
   await win.locator('.settings-nav__back').click()
   check((await win.evaluate(() => document.documentElement.dir)) === 'rtl', 'the window flips to right-to-left')
   check((await win.locator('.table__th').allTextContents()).some((x) => x.includes('العنوان')), 'column headers are in Arabic')
-  check((await win.getByPlaceholder('يجب على النظام أن…').inputValue()) === 'Not saved yet.', 'the unsaved edit survived the switch')
+  check(((await textEditor(win).textContent()) ?? '').trim() === 'Not saved yet.', 'the unsaved edit survived the switch')
   const brand = await win.locator('.brand').boundingBox()
   const view = win.viewportSize()
   check(brand !== null && view !== null && brand.x > view.width / 2, 'the logo moved to the right side')

@@ -17,7 +17,8 @@ const COLOUR_GROUPS: [keyof typeof T.settings.themeEditor.groups, string[]][] = 
   ['accents', ['primary', 'primaryHover', 'primaryText', 'focus']],
   ['status', ['success', 'warning', 'danger', 'gap', 'successBg', 'warningBg', 'dangerBg', 'infoBg']],
   ['table', ['rowHover', 'selection', 'scrollbarThumb', 'scrollbarThumbHover']],
-  ['changes', ['diffOldBg', 'diffNewBg', 'diffOldMark', 'diffNewMark']]
+  ['changes', ['diffOldBg', 'diffNewBg', 'diffOldMark', 'diffNewMark']],
+  ['richText', ['textRed', 'textOrange', 'textGreen', 'textBlue', 'textPurple', 'highlightBg']]
 ]
 
 /** Text pairs that must stay readable (front, back, needed ratio) — the same pairs the contrast test checks. */
@@ -29,7 +30,13 @@ const PAIRS: [string, string, number][] = [
   ['primary', 'surface', 3],
   ['danger', 'surface', 4.5],
   ['success', 'surface', 3],
-  ['borderStrong', 'surface', 3]
+  ['borderStrong', 'surface', 3],
+  ['textRed', 'surface', 4.5],
+  ['textOrange', 'surface', 4.5],
+  ['textGreen', 'surface', 4.5],
+  ['textBlue', 'surface', 4.5],
+  ['textPurple', 'surface', 4.5],
+  ['text', 'highlightBg', 4.5]
 ]
 
 /** The theme as shown: the app theme with the user's values on top. */

@@ -554,7 +554,7 @@ await scenario('E2E journey', async (ctx) => {
   await openChanges()
   await changedRow('Display readability').click()
   const diff = changesView.getByRole('region', { name: /^Change / })
-  await diff.locator('.diff__text').waitFor()
+  await diff.locator('.diff__text, .rich-diff').first().waitFor()
   check((await diff.locator('.diff__src--new').allTextContents()).some((x) => x.includes('A change we do not want')), 'the split difference shows the new text on the right')
   check((await diff.locator('.diff__row', { hasText: 'Priority' }).locator('.diff__cell--new').textContent()).includes('Low'), '…and the field change')
   await shot('10b-split-difference')
@@ -562,7 +562,7 @@ await scenario('E2E journey', async (ctx) => {
   await shot('10b-split-difference-dark')
   await win.emulateMedia({ colorScheme: 'light' })
   await diff.getByRole('button', { name: 'Take back: Text' }).click()
-  await diff.locator('.diff__text').waitFor({ state: 'detached' })
+  await diff.locator('.diff__text, .rich-diff').first().waitFor({ state: 'detached' })
   check(!fileOf('Display readability').includes('A change we do not want') && fileOf('Display readability').includes('priority: Low'), '↶ on the text takes back only the text')
   // 1.0.6: discarding a whole item is done beside it in the list (↶), with a confirmation
   await changesView.getByRole('button', { name: 'Discard changes of Display readability' }).click()
@@ -572,7 +572,7 @@ await scenario('E2E journey', async (ctx) => {
   await closeChanges()
   await rowOf('Display readability').click()
   await win.waitForTimeout(400)
-  check(!(await win.locator('.editor .text-preview').textContent()).includes('do not want'), '…and the editor shows it (formatted, UX-08)')
+  check(!(await win.locator('.editor .rich__content').textContent()).includes('do not want'), '…and the editor shows it (formatted, UX-08)')
   // 1.0.6 (the owner's report): the Impact button went; "Show them" in the suspect note opens the Impact tab, also for
   // the item that is already open
   await rowOf('Temperature accuracy').click()

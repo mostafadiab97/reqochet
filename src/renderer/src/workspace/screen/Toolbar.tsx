@@ -37,6 +37,8 @@ export function Toolbar({ searchRef, newRef, ...props }: {
   canExport: boolean
   onExport: () => void
   onImport: () => void
+  /** 1.1.0 (R-03): Tidy all texts. */
+  onTidy: () => void
   expanding: boolean
   onExpandAll: () => void
   onCollapseAll: () => void
@@ -63,7 +65,7 @@ export function Toolbar({ searchRef, newRef, ...props }: {
   const importOn = useFeature('import')
   const exportOn = useFeature('export')
   const activeCount = (f.types ? 1 : 0) + Object.values(f.fieldFilters).filter(Boolean).length + (f.linkFilter ? 1 : 0)
-  const showMore = (importOn && !props.readOnly) || exportOn
+  const showMore = !props.readOnly || exportOn
   return (
     <div className="toolbar">
       <input ref={searchRef} className="input toolbar__search" type="search" placeholder={tw.searchPlaceholder} value={f.text} onChange={(e) => f.setText(e.target.value)} aria-label={tw.search} title={tw.keyHint(tw.searchTooltip, KEYS.search)} data-toolbar-item="" />
@@ -173,7 +175,8 @@ export function Toolbar({ searchRef, newRef, ...props }: {
           icon="more"
           entries={() => [
             ...(importOn && !props.readOnly ? [{ kind: 'item' as const, label: T.importDialog.button, hint: T.importDialog.buttonTooltip, onSelect: props.onImport }] : []),
-            ...(exportOn ? [{ kind: 'item' as const, label: tw.export, hint: T.exportDialog.buttonTooltip, disabled: !props.canExport, onSelect: props.onExport }] : [])
+            ...(exportOn ? [{ kind: 'item' as const, label: tw.export, hint: T.exportDialog.buttonTooltip, disabled: !props.canExport, onSelect: props.onExport }] : []),
+            ...(!props.readOnly ? [{ kind: 'sep' as const }, { kind: 'item' as const, label: T.richText.tidyMenu, hint: T.richText.tidyHint, disabled: !props.canExport, onSelect: props.onTidy }] : [])
           ]}
         />
       )}

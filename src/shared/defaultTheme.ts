@@ -70,7 +70,13 @@ export const DEFAULT_THEME: ThemeConfig = {
       successBg: '#e6f6ec',
       warningBg: '#fff4de',
       dangerBg: '#fdecec',
-      infoBg: '#eaf0ff'
+      infoBg: '#eaf0ff',
+      textRed: '#b42318',
+      textOrange: '#9a4a00',
+      textGreen: '#1a7a36',
+      textBlue: '#1d5fd1',
+      textPurple: '#7a3eb1',
+      highlightBg: '#fff0a0'
     },
     dark: {
       background: '#121519',
@@ -99,7 +105,13 @@ export const DEFAULT_THEME: ThemeConfig = {
       successBg: '#15301f',
       warningBg: '#3a2c12',
       dangerBg: '#3a1d20',
-      infoBg: '#1d2946'
+      infoBg: '#1d2946',
+      textRed: '#ff8f85',
+      textOrange: '#ffb366',
+      textGreen: '#6fdc8c',
+      textBlue: '#7cb7ff',
+      textPurple: '#d2a8ff',
+      highlightBg: '#5a4a00'
     },
     // 0.22.0 Ember: a warm dark mode with orange accents and a soft glow; same keys as dark
     ember: {
@@ -129,7 +141,13 @@ export const DEFAULT_THEME: ThemeConfig = {
       successBg: '#1a2f20',
       warningBg: '#3a2d10',
       dangerBg: '#3d1c1a',
-      infoBg: '#3a2616'
+      infoBg: '#3a2616',
+      textRed: '#ff8f7a',
+      textOrange: '#ffb366',
+      textGreen: '#86d993',
+      textBlue: '#8cbcff',
+      textPurple: '#dcb0ff',
+      highlightBg: '#5c4300'
     }
   }
 }

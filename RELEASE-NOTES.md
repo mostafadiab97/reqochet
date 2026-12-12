@@ -1,5 +1,17 @@
 # Release notes
 
+## 1.1.0
+
+Rich text. The item Text is edited formatted, with a bar like a word processor (bold, italic, underline, strikethrough,
+highlight, theme colours, headings, lists, checklists, quotes, code, links) and a Source switch for the Markdown. Your
+files change only where you edit: opening an item writes nothing, and editing one paragraph changes only its lines.
+Pictures by paste, drop or a button, stored in `requirements/attachments/<ID>/` and staged with their item (a question
+above 5 MB). `@` references to other items, shown with their current title. Tables with merged cells, equations
+(`$…$`, `$$…$$`) and Mermaid diagrams. Paste from Word or the web keeps the structure and drops fonts and colours. The
+Changes view compares the Text formatted, side by side, with a Markdown switch. More → Tidy all texts puts every text
+once into the editor's form, for review before you commit. Arabic and English paragraphs each run in their own
+direction.
+
 ## 1.0.6
 
 A staging list in the Changes view, like VS Code: + / − beside each item, Stage all / Unstage all, and Commit takes only

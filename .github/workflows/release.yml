@@ -40,15 +40,17 @@ jobs:
           node tools/check-no-scripts.mjs .
           # the secrets scanner: downloaded with gh (signed in with this run's token, so no anonymous rate limit), retried;
           # a failed download stops the step with a clear message (8 Nov 2026: curl got an answer that was not a zip)
+          # Windows' own tar reads zip files (10 Dec 2026: the win25-vs2026 runner image has no unzip in Git Bash)
+          WINTAR=/c/Windows/System32/tar.exe
           for attempt in 1 2 3; do
             rm -f "$RUNNER_TEMP"/gitleaks_*.zip
-            gh release download v8.28.0 -R gitleaks/gitleaks -p 'gitleaks_8.28.0_windows_x64.zip' -D "$RUNNER_TEMP" --clobber && unzip -tq "$RUNNER_TEMP/gitleaks_8.28.0_windows_x64.zip" && break
+            gh release download v8.28.0 -R gitleaks/gitleaks -p 'gitleaks_8.28.0_windows_x64.zip' -D "$RUNNER_TEMP" --clobber && "$WINTAR" -tf "$RUNNER_TEMP/gitleaks_8.28.0_windows_x64.zip" > /dev/null && break
             echo "gitleaks download attempt $attempt failed"; sleep 20
           done
           # the zip must be the published one (its SH6 from gitleaks' checksums.txt)
           [ -f "$RUNNER_TEMP/gitleaks_8.28.0_windows_x64.zip" ] || { echo "::error::Could not download the gitleaks secrets scanner from GitHub (3 attempts). Rerun the job later."; exit 1; }
           [ "$(sha256sum < "$RUNNER_TEMP/gitleaks_8.28.0_windows_x64.zip" | cut -d' ' -f1)" = "da6458e8864af553807de1c46a7a8eac0880bd6b99ba56288e87e86a45af884f" ] || { echo "::error::The gitleaks download does not match its published checksum."; exit 1; }
-          unzip -q -o "$RUNNER_TEMP/gitleaks_8.28.0_windows_x64.zip" -d "$RUNNER_TEMP/gitleaks" || { echo "::error::Could not download the gitleaks secrets scanner from GitHub (3 attempts). Rerun the job later."; exit 1; }
+          mkdir -p "$RUNNER_TEMP/gitleaks" && "$WINTAR" -xf "$RUNNER_TEMP/gitleaks_8.28.0_windows_x64.zip" -C "$RUNNER_TEMP/gitleaks" || { echo "::error::Could not unpack the gitleaks secrets scanner."; exit 1; }
           "$RUNNER_TEMP/gitleaks/gitleaks.exe" git . --no-banner --redact
 
       - name: Skip if this version is already released

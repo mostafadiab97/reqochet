@@ -139,7 +139,7 @@ with a message; **Push** shares them.
 | **Top bar** | Repository name and ✕ (close), branch button ⎇, **Pull** (two arrows, with the number of commits to get), **Changes**, **Versions**, **Traceability**; Push is in the Changes view (1.0.6), and while that view is open the branch and Pull sit at the top of its list, ⚙ Settings. Language and colours: **Settings → Appearance** (and on the start screen). The Versions and Traceability buttons can be turned off in **Settings → Features**. |
 | **Bar above the table** (0.23) | The **document button** (name, number of items, arrow — its menu lists the documents and holds New document, Rename, Merge into and Delete), the search box, the **outline** button (Expand all / Collapse all), **Filters** (funnel, with a count), **View** (rows with text or one line, the columns, Edit fields…, Edit types…), **More** (⋯: Import…, Export…) and **+ New item**. Hover or focus any icon to see its name and shortcut. The whole bar is one Tab stop: ← → move along it. |
 | **Table** | One row per item, in document order; the small arrow before a title opens a branch of the tree; numbers in the title show how many children. With **View → Rows: title and text** (the default), the main column reads like a document: every item shows its title in bold and its whole text below (a heading's title is set larger), and each row is as tall as it needs to be. **Rows: one line per item**: one line per item, and the **Text** column shows the start of the text. |
-| **Editor (right)** | Details (title, type, fields, parent, text, links) and **History**; Save, ↑ ↓ (move), + Child…, Delete. The text is shown formatted; click it to edit. Drag the left edge to make the editor wider. |
+| **Editor (right)** | Details (title, type, fields, parent, text, links) and **History**; Save, ↑ ↓ (move), + Child…, Delete. The text is edited formatted (1.1.0), with a formatting bar and a **Source** switch. Drag the left edge to make the editor wider. |
 | **Status bar** | Number of items, problems found (click to see them, grouped by kind), how many rows are chosen, what the table is filtered by (✕ clears it), the time of your last pull. |
 | **Floating messages** | Results of Git actions under the top bar: green frame = done, red = problem, blue = nothing to do. Success messages close by themselves. A question (e.g. "pull first?") opens under the buttons; Esc closes it. |
 
@@ -179,6 +179,34 @@ with a message; **Push** shares them.
   `writing: { requirementWord: muss, vagueWords: [schnell, ausreichend] }` (or `writing: { hints: false }`). The text
   box also checks spelling with the languages Windows has installed.
 - **Expand / collapse:** the outline button in the bar; ▸ on a row.
+- **Formatting the text** (1.1.0): click into the Text and a bar appears — bold (Ctrl+B), italic (Ctrl+I), underline
+  (Ctrl+U), strikethrough, highlight, text colour (the theme's colours), paragraph style (normal, headings 1–3), lists,
+  checklist, quote, code, code block, link, **@** (a reference to another item), **Picture**, **Table** and **Insert**
+  (equation, equation on its own line, diagram). Alt+F10 moves to the bar, the arrow keys move inside it, Esc goes back
+  to the text. **Source** shows the text as it is stored (Markdown); a change there shows formatted when you switch
+  back. Each paragraph runs in its own direction, so Arabic and English mix in one text.
+- **Your file changes only where you edit:** opening an item never writes it; editing one paragraph changes only that
+  paragraph's lines in the file. A part the editor cannot show (an HTML tag it does not know, a comment, a footnote) is
+  kept exactly as written in a grey block — change it in **Source**.
+- **@ references:** type `@` and a few letters of an ID or title, choose with ↑ ↓ and Enter. The reference shows the
+  other item's current title (it follows renames) and opens it on a click. In the file it is a plain Markdown link whose words and address are the item's ID (readable on GitHub). It is
+  not a traceability link (no suspect marks, not in coverage).
+- **Pictures:** paste a screenshot, drop a picture file or use **Picture**. Each picture is a file in
+  `requirements/attachments/<ID>/` (PNG, JPEG, GIF or WebP); above 5 MB reqochet asks first, above 25 MB it refuses.
+  In **Changes** a picture belongs to its item — staging, committing and discarding the item take it along. Deleting an
+  item asks whether to delete its pictures too. Pictures from the web are not loaded.
+- **Tables:** **Table → Insert a table**, Tab moves to the next cell; rows and columns, header row, **Merge cells**
+  (select cells with Shift+click) and **Split cell**. A plain table is stored as a Markdown table; one with merged cells
+  as a small HTML table — both show on GitHub.
+- **Equations and diagrams:** `$E = mc^2$` in a line, `$$ … $$` on lines of their own (click an equation to change it);
+  a ```` ```mermaid ```` code block shows its diagram above the code. A dollar amount such as "between $5 and $10" stays
+  text.
+- **Pasting** from Word or a web page keeps bold, italic, lists, headings, tables and pictures, and drops fonts, sizes
+  and colours.
+- **Tidy all texts** (**More** → **Tidy all texts**, once per project): puts every text into the editor's form by
+  reqochet's own fixed rule, so that later edits change only the lines you edit. Words, links and pictures stay;
+  a text the rule cannot keep exactly is left as it is and counted. Links that were up to date stay up to date. Nothing
+  is committed — review the result in **Changes** (**Discard all** takes it back).
 
 ---
 
@@ -489,9 +517,13 @@ written. **Colours:** Light / Dark / Ember (warm dark with orange) / System; a c
       REQ-K7Q3XMB.md       one file per item
     Software/
       REQ-2M9RT4Q.md
+    attachments/           pictures of the items' texts (1.1.0)
+      REQ-K7Q3XMB/
+        screenshot.png
 ```
 
-Every folder under `requirements/` is a document. Projects made before 0.17 have one document called `items`.
+Every folder under `requirements/` is a document — except `attachments`, which holds the pictures. Projects made
+before 0.17 have one document called `items`.
 
 An item file:
 
@@ -566,7 +598,7 @@ paused; automatic updates.
 plain Markdown files in your own Git repository; tested with 10,000 and 50,000 requirements (compare, save, sort and
 search stay around a second or less at 50,000).
 
-**Planned** — Windows 10, then Linux; rich text with tables, images and diagrams (and in Word exports); approvals,
+**Planned** — Windows 10, then Linux; rich text in Word exports; a long-text field type; approvals,
 comments and pull requests in the app; links to code and test results; a drawn history; AI access.
 
 ---

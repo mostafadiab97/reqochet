@@ -24,6 +24,17 @@ describe('theme contrast', () => {
         })
       }
     }
+    // 1.1.0 rich text: the theme colours a text may use, and text on the highlight
+    for (const fg of ['textRed', 'textOrange', 'textGreen', 'textBlue', 'textPurple']) {
+      for (const bg of ['background', 'surface', 'surfaceAlt']) {
+        it(`${mode}: ${fg} on ${bg} ≥ 4.5`, () => {
+          expect(contrast(m[fg] as string, m[bg] as string)).toBeGreaterThanOrEqual(4.5)
+        })
+      }
+    }
+    it(`${mode}: text on the highlight ≥ 4.5`, () => {
+      expect(contrast(m['text'] as string, m['highlightBg'] as string)).toBeGreaterThanOrEqual(4.5)
+    })
     it(`${mode}: button text on primary ≥ 4.5`, () => {
       expect(contrast(m['primaryText'] as string, m['primary'] as string)).toBeGreaterThanOrEqual(4.5)
     })

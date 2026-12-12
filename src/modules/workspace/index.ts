@@ -45,7 +45,9 @@ import type {
   RevertPart,
   RecentRepository,
   RepoInfo,
-  SaveResult
+  SaveResult,
+  TidyChange,
+  TidyResult
 } from '../../shared/api'
 import type { CoverageRule, KeptCopy } from '../../shared/domain'
 import type { CellEdit } from '../import-export'
@@ -90,6 +92,12 @@ export interface WorkspaceService {
   keptCopies(recent?: boolean): Promise<KeptCopy[]>
   /** 1.0.5 (D-7): keeps the typed version as a kept copy before "Reload" after a conflict. */
   keepRescueCopy(item: Item): Promise<{ ok: true; path: string } | { ok: false; message: string }>
+  allTexts(): Promise<{ id: string; text: string }[]>
+  addPicture(id: string, name: string, type: string, bytes: Uint8Array): Promise<{ ok: true; path: string } | { ok: false; message: string }>
+  readPicture(path: string): Promise<string | null>
+  itemPictures(id: string): Promise<string[]>
+  deletePictures(id: string): Promise<number>
+  tidyTexts(changes: TidyChange[]): Promise<TidyResult>
   /** Writes a kept item copy through the normal conflict-checked save, then deletes the copy. */
   restoreKeptCopy(path: string): Promise<{ ok: true; info: RepoInfo; id: string } | { ok: false; message: string }>
   /** Deletes a kept copy (the window asked again first). */
@@ -191,3 +199,4 @@ export { compareOutline, documentOrderOf, outlineNumbers, planInsert, planSwap, 
 export { explainGitError } from './gitOps'
 export { cleanView } from './views'
 export { readChecked, sameIgnoringConfirmations } from './compare'
+export { pictureFileName } from './pictures'

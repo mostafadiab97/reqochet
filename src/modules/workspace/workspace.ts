@@ -7,7 +7,7 @@ import { existsSync } from 'node:fs'
 import { access, mkdir, readdir, readFile, rm, rmdir, writeFile } from 'node:fs/promises'
 import { removeFile, renameFile } from '../safe-files'
 import { basename, join, relative, resolve } from 'node:path'
-import type { CreateBaselineRequest, FolderCheck, GitResult, GitState, MatrixRequest, ImportSettings, MergeAnswers, MergePlan, ImportSource, IndexedItem, QueryResult, RepoInfo } from '../../shared/api'
+import type { CreateBaselineRequest, FolderCheck, GitResult, GitState, MatrixRequest, ImportSettings, MergeAnswers, MergePlan, ImportSource, IndexedItem, QueryResult, RepoInfo, TidyChange } from '../../shared/api'
 import type { GitAdapter } from '../git-adapter'
 import type { IndexCache } from '../index-cache'
 import type { Logger } from '../logger'
@@ -38,6 +38,8 @@ import { documentFolders, watchRequirementsFolder } from './watcher'
 import { T } from '../../shared/text'
 import { documentOfPath, type Item } from '../../shared/domain'
 import { serializeItem } from '../items'
+import { createTidyOps } from './tidy'
+import { createPictureOps } from './pictures'
 
 export interface WorkspaceDeps {
   store: RepositoryStore
@@ -431,6 +433,8 @@ export function createWorkspace(deps: WorkspaceDeps): WorkspaceService {
   const fields = createSchemaFieldOps(ctx, () => info())
   const compare = createCompare(git)
   const revert = createRevertOps(ctx, git, items.saveItem)
+  const tidy = createTidyOps(ctx)
+  const pictureOps = createPictureOps(ctx)
   const importing = createImportOps(ctx, structure, { userDir: deps.userDir, cacheName: cacheFileName, info: () => info() })
   const exporting = createExportOps(ctx, structure, compare)
   // the same read services on whatever the table shows: the old version while one is open
@@ -708,6 +712,12 @@ export function createWorkspace(deps: WorkspaceDeps): WorkspaceService {
       return { ok: true as const, info: info(), id: read.item.id }
     }),
     // 1.0.5 (the owner, D-7): "Reload" after a conflict keeps the typed version as a kept copy first (listed, restorable)
+    allTexts: async () => tidy.allTexts(),
+    addPicture: q((id: string, name: string, type: string, bytes: Uint8Array) => pictureOps.addPicture(id, name, type, bytes)),
+    readPicture: (path: string) => pictureOps.readPicture(path),
+    itemPictures: (id: string) => pictureOps.itemPictures(id),
+    deletePictures: q((id: string) => pictureOps.deletePictures(id)),
+    tidyTexts: q((changes: TidyChange[]) => tidy.tidyTexts(changes)),
     keepRescueCopy: q(async (item: Item) => {
       const s = need()
       if (!s.repo.writeKeptCopy) return { ok: false as const, message: T.kept.notRestorable }

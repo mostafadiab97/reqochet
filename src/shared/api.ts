@@ -644,6 +644,19 @@ export interface RecentRepository {
   openedAt: string
 }
 
+/** 1.1.0 (3a) "Tidy all texts": one item's text as the window was given it, and its editor form. */
+export interface TidyChange {
+  id: string
+  from: string
+  to: string
+}
+export interface TidyResult {
+  ok: boolean
+  written: number
+  skipped: string[]
+  message: string
+}
+
 export interface ReqochetApi {
   getAppInfo(): Promise<AppInfo>
   getGitInfo(): Promise<GitInfo>
@@ -762,6 +775,18 @@ export interface ReqochetApi {
   keptCopies(recent?: boolean): Promise<KeptCopy[]>
   /** 1.0.5 (the owner, D-7): "Reload" after a conflict first keeps the typed version as a kept copy (restorable). */
   keepRescueCopy(item: Item): Promise<{ ok: true; path: string } | { ok: false; message: string }>
+  /** 1.1.0 (3a): every item's ID and text, for "Tidy all texts" (the editor's form is made in the window). */
+  allTexts(): Promise<{ id: string; text: string }[]>
+  /** 1.1.0 (R-05): saves a picture for the item in requirements/attachments/<ID>/; the answer is the link for the text. */
+  addPicture(id: string, name: string, type: string, bytes: Uint8Array): Promise<{ ok: true; path: string } | { ok: false; message: string }>
+  /** A picture of the project (a link from a text) as a data address, or null. */
+  readPicture(path: string): Promise<string | null>
+  /** The item's pictures, as links. */
+  itemPictures(id: string): Promise<string[]>
+  /** Deletes the item's pictures; the answer is how many. */
+  deletePictures(id: string): Promise<number>
+  /** 1.1.0 (3a): writes the tidied texts; each only if its text is still `from` (else it is skipped and counted). */
+  tidyTexts(changes: TidyChange[]): Promise<TidyResult>
   /** Writes a kept item copy through the normal conflict-checked save, then deletes the copy. */
   restoreKeptCopy(path: string): Promise<{ ok: true; info: RepoInfo; id: string } | { ok: false; message: string }>
   /** Deletes a kept copy (the window asks again first). */
@@ -992,6 +1017,12 @@ export const Channels = {
   fixFileName: 'ws:fixFileName',
   renewCopyId: 'ws:renewCopyId',
   keepRescueCopy: 'ws:keepRescueCopy',
+  allTexts: 'ws:allTexts',
+  addPicture: 'ws:addPicture',
+  readPicture: 'ws:readPicture',
+  itemPictures: 'ws:itemPictures',
+  deletePictures: 'ws:deletePictures',
+  tidyTexts: 'ws:tidyTexts',
   keptCopies: 'ws:keptCopies',
   restoreKeptCopy: 'ws:restoreKeptCopy',
   discardKeptCopy: 'ws:discardKeptCopy',

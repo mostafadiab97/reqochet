@@ -20,6 +20,8 @@ export default defineConfig({
   renderer: {
     root: resolve('src/renderer'),
     build: { rollupOptions: { input: { index: resolve('src/renderer/index.html') } } },
+    // 1.1.0: Mermaid's optional ELK layout (EPL-2.0 / GPL-3.0) is not shipped — a diagram asking for it gets a note
+    resolve: { alias: { 'elkjs/lib/elk.bundled.js': resolve('src/renderer/src/rich/elk-stub.ts') } },
     plugins: [react()]
   }
 })

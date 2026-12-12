@@ -5,6 +5,8 @@ import { textRows, wordDiff, type Segment, type TextRow } from '../lib/textDiff'
 import { linkName } from '../lib/schema'
 import { T } from '../../../shared/text'
 import { Icon } from '../components/icons'
+import { RichCompare } from '../rich/RichCompare'
+import { useSessionState } from '../lib/sessionState'
 
 /**
  * What one change did to one item, GitHub style: three blocks — Fields, Text, Links —
@@ -98,6 +100,8 @@ function Cell({ segs, side }: { segs: Segment[]; side: 'old' | 'new' }) {
 function TextBlock({ before, after, sides, arrow }: { before: string; after: string; sides: 'old' | 'new' | 'both'; arrow: ReactNode }) {
   const rows = useMemo(() => textRows(sides === 'new' ? '' : before, sides === 'old' ? '' : after), [before, after, sides])
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set())
+  // 1.1.0 (R-09): the text compared formatted; a switch shows the stored Markdown lines (remembered for the session)
+  const [markdownLines, setMarkdownLines] = useSessionState('change.markdownLines', false)
   const lines: ReactNode[] = []
   const line = (r: TextRow, key: string): ReactNode => {
     if (r.kind === 'fold') return null
@@ -139,9 +143,14 @@ function TextBlock({ before, after, sides, arrow }: { before: string; after: str
     <div className="diff__block" role="table" aria-label={T.change.text}>
       <div className="diff__texthead" role="row">
         <span className="diff__label" role="columnheader">{T.change.text}</span>
-        <span className="cell-contents" role="cell">{arrow}</span>
+        <span className="cell-contents" role="cell">
+          <button type="button" className={`link-btn diff__switch${markdownLines ? ' diff__switch--on' : ''}`} aria-pressed={markdownLines} title={T.richText.markdownSwitchHint} onClick={() => setMarkdownLines(!markdownLines)}>
+            <Icon name="source" size={14} /> {T.richText.markdownSwitch}
+          </button>
+          {arrow}
+        </span>
       </div>
-      <div className="diff__text">{lines}</div>
+      {markdownLines ? <div className="diff__text">{lines}</div> : <RichCompare before={before} after={after} sides={sides} />}
     </div>
   )
 }

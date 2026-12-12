@@ -149,6 +149,6 @@ export interface RepositoryStore {
 }
 
 export { createFileRepositoryStore }
-export { FIRST_DOCUMENT, isDocumentName } from './fileStore'
+export { ATTACHMENTS_DIR, FIRST_DOCUMENT, isDocumentName, isSafeFileId } from './fileStore'
 export { ConflictError } from './errors'
 export { checkRepository } from './checks'
