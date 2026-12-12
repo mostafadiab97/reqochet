@@ -279,6 +279,12 @@ export const fr: Texts = {
   },
 
   updates: {
+    available: (version: string) => `reqochet ${version} est disponible. Il n’est téléchargé que si vous choisissez Télécharger.`,
+    availableShort: (version: string) => `Version ${version} disponible — choisissez Télécharger (Paramètres ou la barre ci-dessus)`,
+    download: 'Télécharger',
+    later: 'Plus tard',
+    whatsNew: 'Nouveautés',
+    availableRegion: 'Nouvelle version',
     downloading: (version: string, percent: number) => `Téléchargement de reqochet ${version}… ${percent}\u00A0%`,
     ready: (version: string) => `reqochet ${version} est prêt à être installé.`,
     restart: 'Redémarrer et mettre à jour',
@@ -899,6 +905,7 @@ export const fr: Texts = {
 
   // 1.1.0 (the owner, 10 Dec 2026): rich text (3a)
   richText: {
+    tidyShowChanges: 'Afficher dans Modifications',
     compareNone: (side: string) => `${side} : rien`,
     compareChanged: (side: string) => `${side}, modifié`,
     refCount: (n: number, first: string) => `${n} élément${n === 1 ? '' : 's'} trouvé${n === 1 ? '' : 's'} ; ${first}`,

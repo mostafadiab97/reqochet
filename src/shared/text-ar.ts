@@ -300,6 +300,12 @@ const raw: Texts = {
   },
 
   updates: {
+    available: (version: string) => `يتوفر reqochet ⁦${version}⁩. لا يُنزَّل إلا عندما تختار «تنزيل».`,
+    availableShort: (version: string) => `الإصدار ⁦${version}⁩ متاح — اختر «تنزيل» (الإعدادات أو الشريط أعلاه)`,
+    download: 'تنزيل',
+    later: 'لاحقًا',
+    whatsNew: 'ما الجديد',
+    availableRegion: 'إصدار جديد',
     downloading: (version: string, percent: number) => `جارٍ تنزيل reqochet ${version}… ${percent}%`,
     ready: (version: string) => `reqochet ${version} جاهز للتثبيت.`,
     restart: 'إعادة التشغيل والتحديث',
@@ -918,6 +924,7 @@ const raw: Texts = {
 
   // 1.1.0 (the owner, 10 Dec 2026): rich text (3a)
   richText: {
+    tidyShowChanges: 'عرض في «التغييرات»',
     compareNone: (side: string) => `${side}: لا شيء`,
     compareChanged: (side: string) => `${side}، تغيّر`,
     refCount: (n: number, first: string) => `عُثر على ${items(n)}؛ ⁨${first}⁩`,

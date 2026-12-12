@@ -1,6 +1,7 @@
 // PUBLIC ENTRY of the updater module. Other code may import only from this file.
 // Responsibility: find, download and install new reqochet versions published as GitHub Releases.
-// Updates download in the background; the user chooses when to restart.
+// Checks run by themselves; a new version is downloaded only after the user's Download and installed only after their
+// Restart (1.1.1, the owner: no silent download or install).
 import type { UpdateStatus } from '../../shared/api'
 import { createGithubUpdater } from './githubUpdater'
 import type { ReleaseInfo } from './versions'
@@ -10,6 +11,8 @@ export interface UpdateService {
   start(onStatus: (status: UpdateStatus) => void): void
   /** Checks immediately (e.g. from a button). */
   checkNow(): Promise<void>
+  /** Downloads the offered update (state 'available'); only ever called from the user's Download button. */
+  download(): Promise<void>
   /** Closes reqochet, installs the downloaded update and reopens it. */
   installAndRestart(): void
   current(): UpdateStatus

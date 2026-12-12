@@ -63,6 +63,8 @@ export type UpdateStatus =
   | { state: 'idle' }
   | { state: 'checking' }
   | { state: 'up-to-date'; checkedAt: string }
+  /** 1.1.1: a newer version exists; nothing is downloaded until the user chooses Download. */
+  | { state: 'available'; version: string; notesUrl: string }
   | { state: 'downloading'; version: string; percent: number }
   | { state: 'ready'; version: string }
   | { state: 'error'; message: string }
@@ -675,6 +677,8 @@ export interface ReqochetApi {
   saveUserTheme(user: ThemeOverrides, revision: string): Promise<LoadedTheme>
   getUpdateStatus(): Promise<UpdateStatus>
   checkForUpdates(): Promise<void>
+  /** 1.1.1: downloads the offered update — only from the user's Download button. */
+  downloadUpdate(): Promise<void>
   /** Restarts reqochet to install a downloaded update. */
   installUpdate(): Promise<void>
   /** Published versions one can go back to (older than this one, from GitHub Releases) — 0.14.1. */
@@ -971,6 +975,7 @@ export const Channels = {
   resumeUpdates: 'update:resume',
   checkForUpdates: 'update:check',
   installUpdate: 'update:install',
+  downloadUpdate: 'update:download',
   updateStatusChanged: 'update:statusChanged',
   workspaceNotice: 'ws:notice',
   exportProgress: 'export:progress',

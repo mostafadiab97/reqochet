@@ -991,12 +991,10 @@ export function WorkspaceScreen({
       )}
       {tidying && (
         <TidyDialog
-          onDone={(m) => {
+          onWritten={() => void afterChange()}
+          onDone={(openChanges) => {
             setTidying(false)
-            if (m === null) return
-            setDone(m)
-            void afterChange()
-            setShowChanges(true) // R-03: the result is reviewed in Changes
+            if (openChanges) setShowChanges(true) // R-03: the result is reviewed in Changes
           }}
         />
       )}

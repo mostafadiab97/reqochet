@@ -36,9 +36,16 @@ export function EnvironmentCard(props: {
       >
         {describeUpdate(update)}{' '}
         {/* moved here from Diagnostics — next to the line it changes */}
-        <button type="button" className="btn btn--small btn--primary" onClick={() => void window.reqochet.checkForUpdates()}>
-          {T.settings.diag.checkUpdates}
-        </button>
+        {update?.state === 'available' ? (
+          // 1.1.1: the offered version is downloaded only on this click (or the bar's Download)
+          <button type="button" className="btn btn--small btn--primary" onClick={() => void window.reqochet.downloadUpdate()}>
+            {T.updates.download}
+          </button>
+        ) : (
+          <button type="button" className="btn btn--small btn--primary" onClick={() => void window.reqochet.checkForUpdates()}>
+            {T.settings.diag.checkUpdates}
+          </button>
+        )}
       </StatusRow>
       <StatusRow label={T.settings.env.app} tone="neutral">
         {appInfo ? `${brand} ${appInfo.version} · Electron ${appInfo.electronVersion} · ${appInfo.platform}` : '…'}

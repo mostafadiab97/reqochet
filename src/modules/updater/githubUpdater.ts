@@ -49,16 +49,25 @@ export function createGithubUpdater({ enabled, log, holdFile, updateConfigFile }
 
   if (enabled) {
     // Release feed: GitHub Releases configured in electron-builder.yml ("publish").
-    autoUpdater.autoDownload = true
-    autoUpdater.autoInstallOnAppQuit = true
+    // 1.1.1 (the owner, 12 Dec 2026): check by itself, but download and install only after the user says yes — a release
+    // pushed from a stolen GitHub account must never reach anyone without their click. Quitting never installs.
+    autoUpdater.autoDownload = false
+    autoUpdater.autoInstallOnAppQuit = false
     autoUpdater.logger = { info: (m) => log.info(`Updater: ${shortError(m)}`), warn: (m) => log.warn(`Updater: ${shortError(m)}`), error: (m) => log.error(`Updater: ${shortError(m)}`), debug: () => {} }
     autoUpdater.on('checking-for-update', () => set({ state: 'checking' }))
     autoUpdater.on('update-not-available', () => set({ state: 'up-to-date', checkedAt: new Date().toISOString() }))
-    autoUpdater.on('update-available', (info) => set({ state: 'downloading', version: info.version, percent: 0 }))
+    autoUpdater.on('update-available', (info) => set({ state: 'available', version: info.version, notesUrl: notesUrl(info.version) }))
     autoUpdater.on('download-progress', (p) => {
       if (status.state === 'downloading') set({ ...status, percent: Math.round(p.percent) })
     })
-    autoUpdater.on('update-downloaded', (info) => set({ state: 'ready', version: info.version }))
+    autoUpdater.on('update-downloaded', (info) => {
+      // only the version the user chose to download becomes installable (SEC-111-03)
+      if (status.state !== 'downloading' || info.version !== status.version) {
+        log.warn(`Update ${info.version} downloaded without being the one chosen; not offered for install`)
+        return
+      }
+      set({ state: 'ready', version: info.version })
+    })
     autoUpdater.on('error', (e) => {
       // one line (electron-updater's own error lines are cut to one line too: they repeated every header of the answer)
       log.error(`Update check failed: ${shortError(e)}`)
@@ -109,6 +118,15 @@ export function createGithubUpdater({ enabled, log, holdFile, updateConfigFile }
     await autoUpdater.checkForUpdates()
     return true
   }
+  /** The release page of a version (its notes), shown with the Download question. */
+  const notesUrl = (version: string): string => {
+    try {
+      const { owner, repo } = feedConfig()
+      return `https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/releases/tag/v${encodeURIComponent(version)}`
+    } catch {
+      return ''
+    }
+  }
   const feedConfig = (): { owner: string; repo: string } => {
     const feed = parseYaml(readFileSync(updateConfigFile, 'utf8')) as { owner?: unknown; repo?: unknown } | null
     if (typeof feed?.owner !== 'string' || typeof feed.repo !== 'string') throw new Error('no GitHub release feed configured')
@@ -125,6 +143,8 @@ export function createGithubUpdater({ enabled, log, holdFile, updateConfigFile }
 
   const checkNow = async (): Promise<void> => {
     if (!enabled || held || fallbackRunning || privateFeed()) return // the API fallback is still working
+    // a download in progress or a downloaded update waiting for Restart is not turned back into an offer (SEC-111-02)
+    if (status.state === 'downloading' || status.state === 'ready') return
     // every check starts with the normal releases feed again
     triedApi = false
     if (feedChanged) {
@@ -160,6 +180,18 @@ export function createGithubUpdater({ enabled, log, holdFile, updateConfigFile }
       setInterval(() => void checkNow(), SIX_HOURS).unref()
     },
     checkNow,
+    async download() {
+      // only what the user was offered, only after their click
+      if (!enabled || status.state !== 'available') return
+      const version = status.version
+      log.info(`Update ${version}: downloading (the user chose Download)`)
+      set({ state: 'downloading', version, percent: 0 })
+      try {
+        await autoUpdater.downloadUpdate()
+      } catch {
+        /* reported through the 'error' event */
+      }
+    },
     installAndRestart() {
       if (status.state === 'ready') autoUpdater.quitAndInstall(true, true)
     },
