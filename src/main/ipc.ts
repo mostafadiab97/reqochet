@@ -244,6 +244,7 @@ export function registerIpc(services: Services, paths: Paths): void {
     },
     installEarlierVersion: (e, version) => services.updater.installEarlier(v.str(version, 'version', 40), () => closeForInstall(e.sender)),
     resumeUpdates: () => services.updater.resume(),
+    downloadUpdate: () => services.updater.download(),
     installUpdate: async (e) => {
       if (!(await closeForInstall(e.sender))) return // the user kept editing
       log.info('Restarting to install update')

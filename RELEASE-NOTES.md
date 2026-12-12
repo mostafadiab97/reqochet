@@ -1,5 +1,11 @@
 # Release notes
 
+## 1.1.1
+
+Security: updates now ask first. reqochet still checks for a new version by itself, but downloads it only after you
+choose Download and installs it only after Restart and update; quitting never installs. The offer shows the version and
+a link to its release notes. "Tidy all texts" keeps its result in its dialog, with Show in Changes.
+
 ## 1.1.0
 
 Rich text. The item Text is edited formatted, with a bar like a word processor (bold, italic, underline, strikethrough,

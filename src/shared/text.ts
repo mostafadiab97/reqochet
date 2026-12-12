@@ -293,6 +293,12 @@ const en = {
   },
 
   updates: {
+    available: (version: string) => `reqochet ${version} is available. It is downloaded only when you choose Download.`,
+    availableShort: (version: string) => `Version ${version} available — choose Download (Settings or the bar above)`,
+    download: 'Download',
+    later: 'Later',
+    whatsNew: 'What’s new',
+    availableRegion: 'New version',
     downloading: (version: string, percent: number) => `Downloading reqochet ${version}… ${percent}%`,
     ready: (version: string) => `reqochet ${version} is ready to install.`,
     restart: 'Restart and update',
@@ -916,6 +922,7 @@ const en = {
 
   // 1.1.0 (the owner, 10 Dec 2026): rich text (3a)
   richText: {
+    tidyShowChanges: 'Show in Changes',
     compareNone: (side: string) => `${side}: nothing`,
     compareChanged: (side: string) => `${side}, changed`,
     refCount: (n: number, first: string) => `${n} item${n === 1 ? '' : 's'} found; ${first}`,

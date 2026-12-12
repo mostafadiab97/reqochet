@@ -13,14 +13,20 @@ const SLICE = 250
  * reqochet's own fixed rule (`canonical`). A text the rule cannot keep word for word is left alone and counted.
  * The written texts are ordinary changes: reviewed in Changes, committed by the user.
  */
-export function TidyDialog(props: { onDone: (message: string | null) => void }) {
+/**
+ * `onWritten` runs once the texts are written (the window refreshes); `onDone(true)` closes the dialog and opens the
+ * Changes view, `onDone(false)` only closes it. The result stays in the dialog until the user closes it, so it is read
+ * even while the Changes view opens (12 Dec 2026: it was a notice hidden behind that view).
+ */
+export function TidyDialog(props: { onWritten: () => void; onDone: (openChanges: boolean) => void }) {
   const [progress, setProgress] = useState<{ done: number; total: number }>({ done: 0, total: 0 })
   const [plan, setPlan] = useState<{ changes: TidyChange[]; total: number; refused: string[] } | null>(null)
   const [busy, setBusy] = useState(false)
+  const [result, setResult] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const panel = useRef<HTMLDivElement>(null)
   const close = (): void => {
-    if (!busy) props.onDone(null)
+    if (!busy) props.onDone(false)
   }
   useModalKeys(panel, close)
 
@@ -56,8 +62,10 @@ export function TidyDialog(props: { onDone: (message: string | null) => void }) 
     setBusy(true)
     const r = await window.reqochet.tidyTexts(plan.changes).catch((e: unknown) => ({ ok: false as const, message: errorMessage(e) }))
     setBusy(false)
-    if (r.ok) props.onDone(r.message)
-    else setError(r.message)
+    if (r.ok) {
+      setResult(r.message)
+      props.onWritten()
+    } else setError(r.message)
   }
 
   const t = T.richText
@@ -83,7 +91,7 @@ export function TidyDialog(props: { onDone: (message: string | null) => void }) 
             </p>
           )}
           {/* only the result is read out, not every step (UX-10) */}
-          <p aria-live="polite">{plan ? (plan.changes.length === 0 ? t.tidyNothing : t.tidySummary(plan.changes.length, plan.total)) : busy ? t.tidyBusy : ''}</p>
+          <p aria-live="polite">{result ?? (plan ? (plan.changes.length === 0 ? t.tidyNothing : t.tidySummary(plan.changes.length, plan.total)) : busy ? t.tidyBusy : '')}</p>
           {plan && plan.refused.length > 0 && (
             <details>
               <summary>{t.tidyRefused(plan.refused.length)}</summary>
@@ -94,12 +102,25 @@ export function TidyDialog(props: { onDone: (message: string | null) => void }) 
           )}
         </div>
         <footer className="modal__footer actions">
-          <button type="button" className="btn" onClick={close} disabled={busy}>
-            {T.common.cancel}
-          </button>
-          <button type="button" className="btn btn--primary" onClick={() => void run()} disabled={busy || !plan || plan.changes.length === 0}>
-            {busy ? t.tidyBusy : t.tidyButton(plan?.changes.length ?? 0)}
-          </button>
+          {result !== null ? (
+            <>
+              <button type="button" className="btn" onClick={() => props.onDone(false)}>
+                {T.common.close}
+              </button>
+              <button type="button" className="btn btn--primary" autoFocus onClick={() => props.onDone(true)}>
+                {t.tidyShowChanges}
+              </button>
+            </>
+          ) : (
+            <>
+              <button type="button" className="btn" onClick={close} disabled={busy}>
+                {T.common.cancel}
+              </button>
+              <button type="button" className="btn btn--primary" onClick={() => void run()} disabled={busy || !plan || plan.changes.length === 0}>
+                {busy ? t.tidyBusy : t.tidyButton(plan?.changes.length ?? 0)}
+              </button>
+            </>
+          )}
         </footer>
       </div>
     </div>

@@ -42,8 +42,10 @@ await scenario('E2E tidy all texts', async (ctx) => {
   await dlg.getByText('1 of 3 texts would change.').waitFor()
   check((await dlg.getByText(/1 text is left as it is/).count()) === 1, 'the text with unknown HTML is counted as left alone')
   await dlg.getByRole('button', { name: 'Tidy 1 text' }).click()
+  // the result stays in the dialog (it was a notice hidden behind the Changes view on Windows, 12 Dec 2026)
+  await dlg.getByText(/Tidied 1 text\. Review them in Changes/).waitFor()
+  await dlg.getByRole('button', { name: 'Show in Changes' }).click()
   await dlg.waitFor({ state: 'detached' })
-  await win.getByText(/Tidied 1 text\. Review them in Changes/).waitFor()
   const text = readFileSync(door, 'utf8').split('\n---\n')[1]
   check(text === 'The lock opens when:\n\n- the key is near\n- the handle is pulled\n', `the untidy text is in the editor's form (got ${JSON.stringify(text)})`)
   check(readFileSync(mirror, 'utf8') === mirrorBefore, 'the refused text is not touched')
